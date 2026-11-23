@@ -35,7 +35,7 @@ func TestRedactSensitiveBody_JSON(t *testing.T) {
 		"client_secret", "secret_access_key", "service_account_key",
 		"value_or_reference_to_secret", "base64_content", "docker_config_json",
 		"jupyter_token", "access_token", "refresh_token", "id_token",
-		"password", "api_key", "bearer", "authorization", "kubeconfig", "value", "script", "startup_script",
+		"password", "api_key", "key", "bearer", "authorization", "kubeconfig", "value", "script", "startup_script",
 	}
 	for _, key := range secretKeys {
 		t.Run(key, func(t *testing.T) {
@@ -244,5 +244,23 @@ func TestDebugTransport_KubeconfigBodies(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "MARKER-KEY") || strings.Count(out.String(), "<omitted: kubeconfig endpoint>") != 2 {
 		t.Errorf("debug output:\n%s", out.String())
+	}
+}
+
+func TestRedactSensitiveBody_InferenceAPIKey(t *testing.T) {
+	t.Parallel()
+
+	created := `{"id":"k1","label":"ci","masked_key":"dcs_ab…yz","created_at":"2026-11-23T10:00:00Z","key":"dcs_0123456789abcdefSECRET"}`
+	got := redactSensitiveBody("application/json", created)
+	if strings.Contains(got, "SECRET") {
+		t.Errorf("create response leaked the plaintext key: %s", got)
+	}
+	if !strings.Contains(got, `"masked_key":"dcs_ab…yz"`) {
+		t.Errorf("masked key should stay readable: %s", got)
+	}
+
+	other := `{"note":"use dcs_0123456789abcdefSECRET here"}`
+	if got := redactSensitiveBody("application/json", other); strings.Contains(got, "SECRET") {
+		t.Errorf("dcs_ value under an unknown field leaked: %s", got)
 	}
 }
