@@ -109,12 +109,7 @@ func runLs(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, o
 		return err
 	}
 	if creds.ProjectID == "" {
-		return &cmdutil.AgentError{
-			Code: kindRegistryNotConfigured,
-			Message: "Active credential has no project id. Re-run `verda registry configure` " +
-				"with the docker-login string from the Verda UI.",
-			ExitCode: cmdutil.ExitBadArgs,
-		}
+		return errNoProjectID()
 	}
 
 	lister := buildHarborLister(creds, RetryConfig{})

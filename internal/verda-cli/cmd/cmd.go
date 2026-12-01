@@ -35,6 +35,7 @@ import (
 	"github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/instancetypes"
 	"github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/locations"
 	mcpcmd "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/mcp"
+	"github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/mk8s"
 	"github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/network"
 	"github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/objectstorage"
 	"github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/registry"
@@ -172,6 +173,12 @@ func NewRootCommand(ioStreams cmdutil.IOStreams) (*cobra.Command, *clioptions.Op
 			Message: "Inference Commands:",
 			Commands: []*cobra.Command{
 				inference.NewCmdInference(f, ioStreams),
+			},
+		},
+		cmdutil.CommandGroup{
+			Message: "Kubernetes Commands:",
+			Commands: []*cobra.Command{
+				mk8s.NewCmdMK8s(f, ioStreams),
 			},
 		},
 		cmdutil.CommandGroup{
