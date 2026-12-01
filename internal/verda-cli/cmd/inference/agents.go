@@ -108,7 +108,7 @@ type agentDef struct {
 	Display string
 	Binary  string
 	Aliases []string
-	// Experimental agents need /v1/responses or /v1/messages (Global Router).
+	// Experimental agents need /v1/responses (Global Router).
 	Experimental bool
 	// KeyInFile: the key lives in ~/.verda/agents/<name>.key; else inline in a config.
 	KeyInFile bool
@@ -124,8 +124,16 @@ type agentDef struct {
 
 var agentDefs = []*agentDef{
 	{
+		Name: agentClaudeCode, Display: "Claude Code", Binary: "claude", Aliases: []string{"claude"},
+		write: writeClaudeCode, clean: cleanClaudeCode, inlineKey: claudeCodeKey, startHints: claudeCodeHints,
+	},
+	{
 		Name: agentOpenCode, Display: "OpenCode", Binary: "opencode", KeyInFile: true,
 		write: writeOpenCode, clean: cleanOpenCode, startHints: openCodeHints,
+	},
+	{
+		Name: agentPi, Display: "pi", Binary: "pi", KeyInFile: true,
+		write: writePi, clean: cleanPi, startHints: piHints,
 	},
 	{
 		Name: agentKimi, Display: "Kimi Code", Binary: "kimi",
@@ -134,10 +142,6 @@ var agentDefs = []*agentDef{
 	{
 		Name: agentCodex, Display: "Codex", Binary: "codex", Experimental: true, KeyInFile: true,
 		write: writeCodex, clean: cleanCodex, startHints: codexHints, alias: codexAlias,
-	},
-	{
-		Name: agentClaudeCode, Display: "Claude Code", Binary: "claude", Aliases: []string{"claude"}, Experimental: true,
-		write: writeClaudeCode, clean: cleanClaudeCode, inlineKey: claudeCodeKey, startHints: claudeCodeHints, alias: claudeCodeAlias,
 	},
 }
 

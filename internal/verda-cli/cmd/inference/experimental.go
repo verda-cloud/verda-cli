@@ -15,8 +15,6 @@
 package inference
 
 import (
-	"encoding/json"
-	"errors"
 	"path/filepath"
 )
 
@@ -24,8 +22,6 @@ const (
 	codexEnvKey    = "VERDA_INFERENCE_API_KEY"
 	codexProfile   = "verda"
 	codexAliasName = "codex-verda"
-
-	claudeAliasName = "claude-verda"
 )
 
 func codexHome(env *hostEnv) string {
@@ -101,70 +97,4 @@ func codexAlias(c *agentContext) (string, error) {
 		return "", err
 	}
 	return "alias " + codexAliasName + `='` + codexEnvKey + `="$(cat ` + key + `)" codex --profile ` + codexProfile + `'`, nil
-}
-
-func claudeCodeSettingsPath(env *hostEnv) string {
-	return filepath.Join(env.agentsDir(), agentClaudeCode+".json")
-}
-
-type claudeCodeSettings struct {
-	Env map[string]string `json:"env"`
-}
-
-// writeClaudeCode: a --settings file of our own; ~/.claude/settings.json is never touched.
-func writeClaudeCode(c *agentContext) ([]fileChange, error) {
-	model := c.primaryModel().EndpointModel
-	s := claudeCodeSettings{Env: map[string]string{
-		"ANTHROPIC_BASE_URL":                     c.baseURL,
-		"ANTHROPIC_AUTH_TOKEN":                   c.key,
-		"ANTHROPIC_MODEL":                        model,
-		"ANTHROPIC_DEFAULT_OPUS_MODEL":           model,
-		"ANTHROPIC_DEFAULT_SONNET_MODEL":         model,
-		"ANTHROPIC_DEFAULT_HAIKU_MODEL":          model,
-		"CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
-	}}
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	ch, err := ownedChange(c, claudeCodeSettingsPath(c.env), append(data, '\n'))
-	if err != nil {
-		return nil, err
-	}
-	return []fileChange{ch}, nil
-}
-
-func cleanClaudeCode(c *agentContext) ([]fileChange, error) {
-	ch, err := deleteOwnedChange(c, claudeCodeSettingsPath(c.env))
-	if err != nil {
-		return nil, err
-	}
-	return []fileChange{ch}, nil
-}
-
-func claudeCodeKey(c *agentContext) (string, error) {
-	data, exists, err := readFileIfExists(claudeCodeSettingsPath(c.env))
-	if err != nil || !exists {
-		return "", errors.Join(err, errors.New("claude code settings missing"))
-	}
-	var s claudeCodeSettings
-	if err := json.Unmarshal(data, &s); err != nil {
-		return "", err
-	}
-	if s.Env["ANTHROPIC_AUTH_TOKEN"] == "" {
-		return "", errors.New("ANTHROPIC_AUTH_TOKEN missing")
-	}
-	return s.Env["ANTHROPIC_AUTH_TOKEN"], nil
-}
-
-func claudeCodeHints(_ *agentContext) []string {
-	return []string{claudeAliasName + "   (open a new shell first)"}
-}
-
-func claudeCodeAlias(c *agentContext) (string, error) {
-	path, err := shellPath(c.env, claudeCodeSettingsPath(c.env))
-	if err != nil {
-		return "", err
-	}
-	return "alias " + claudeAliasName + `='claude --settings ` + path + `'`, nil
 }

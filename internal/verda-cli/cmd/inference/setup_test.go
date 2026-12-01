@@ -18,10 +18,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	tuitest "github.com/verda-cloud/verda-cli/pkg/tui/testing"
+	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
+
+	clioptions "github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
 
 func readFile(t *testing.T, path string) string {
@@ -363,8 +367,7 @@ func TestSetupNonInteractiveInputErrors(t *testing.T) {
 		code string
 	}{
 		{"no agent", []string{"setup", "--model", "kimi-k2", "--yes"}, "MISSING_REQUIRED_FLAGS"},
-		{"no model", []string{"setup", "opencode", "--yes"}, "MISSING_REQUIRED_FLAGS"},
-		{"no yes", []string{"setup", "opencode", "--model", "kimi-k2"}, "CONFIRMATION_REQUIRED"},
+		{"rotate without yes", []string{"setup", "opencode", "--rotate"}, "CONFIRMATION_REQUIRED"},
 		{"unknown agent", []string{"setup", "vim", "--yes"}, "VALIDATION_ERROR"},
 		{"experimental hidden", []string{"setup", "codex", "--model", "kimi-k2", "--yes"}, "VALIDATION_ERROR"},
 		{"unknown model", []string{"setup", "opencode", "--model", "nope", "--yes"}, "VALIDATION_ERROR"},
@@ -439,20 +442,18 @@ func TestSetupOpenCodeV2(t *testing.T) {
 	}
 }
 
-func TestSetupExperimentalAgentsWriteAliasBlock(t *testing.T) {
+func TestSetupClaudeCodeWrapperAndCodexAlias(t *testing.T) {
 	t.Parallel()
 	api, h := newFakeAPI(), newTestHost(t)
+	h.vars["PATH"] = "/usr/bin:" + h.path(".local/bin")
 	rc := h.path(".zshrc")
 	writeFile(t, rc, "export PATH=$PATH:/opt/bin\n")
-	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "codex", "claude", "--experimental-agents", "--model", "qwen3-coder", "--yes"); err != nil {
+	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "codex", "claude", "--experimental-agents", "--model", "qwen3-coder"); err != nil {
 		t.Fatal(err)
 	}
 	block := readFile(t, rc)
-	for _, want := range []string{rcBlockStart, `alias codex-verda='VERDA_INFERENCE_API_KEY="$(cat "$HOME/.verda/agents/codex.key")" codex --profile verda'`,
-		`alias claude-verda='claude --settings "$HOME/.verda/agents/claude-code.json"'`, rcBlockEnd} {
-		if !strings.Contains(block, want) {
-			t.Errorf(".zshrc missing %s:\n%s", want, block)
-		}
+	if !strings.Contains(block, `alias codex-verda='VERDA_INFERENCE_API_KEY="$(cat "$HOME/.verda/agents/codex.key")" codex --profile verda'`) || strings.Contains(block, "claude") {
+		t.Errorf(".zshrc should hold only the codex alias:\n%s", block)
 	}
 	codex := readFile(t, h.path(".codex/config.toml"))
 	if !strings.Contains(codex, "[model_providers.verda]") || !strings.Contains(codex, `wire_api = "responses"`) || !strings.Contains(codex, `env_key = "VERDA_INFERENCE_API_KEY"`) {
@@ -470,13 +471,17 @@ func TestSetupExperimentalAgentsWriteAliasBlock(t *testing.T) {
 	if s.Env["ANTHROPIC_BASE_URL"] != defaultInferenceBaseURL || s.Env["ANTHROPIC_MODEL"] != "Qwen/Qwen3-Coder" || !strings.HasPrefix(s.Env["ANTHROPIC_AUTH_TOKEN"], "dcs_") {
 		t.Errorf("claude settings: %+v", s.Env)
 	}
+	wrapper := h.path(".local/bin/claude-verda")
+	assertMode(t, wrapper, 0o755)
+	if got := readFile(t, wrapper); !strings.HasPrefix(got, "#!/bin/sh\n") || !strings.Contains(got, `exec claude --settings "$HOME/.verda/agents/claude-code.json" "$@"`) || strings.Contains(got, "dcs_") {
+		t.Errorf("claude-verda wrapper:\n%s", got)
+	}
 
 	if _, _, err := runInference(t, api, h, runOpts{}, "remove", "codex", "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	block = readFile(t, rc)
-	if strings.Contains(block, "codex-verda") || !strings.Contains(block, "claude-verda") {
-		t.Errorf("alias block after removing codex:\n%s", block)
+	if got := readFile(t, rc); got != "export PATH=$PATH:/opt/bin\n" {
+		t.Errorf(".zshrc not restored: %q", got)
 	}
 	assertMissing(t, h.path(".codex/verda.config.toml"))
 	assertMissing(t, h.path(".codex/config.toml"))
@@ -484,10 +489,138 @@ func TestSetupExperimentalAgentsWriteAliasBlock(t *testing.T) {
 	if _, _, err := runInference(t, api, h, runOpts{}, "remove", "claude-code", "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, rc); got != "export PATH=$PATH:/opt/bin\n" {
-		t.Errorf(".zshrc not restored: %q", got)
-	}
 	assertMissing(t, settings)
+	assertMissing(t, wrapper)
+}
+
+func TestSetupClaudeCodeWarnsWhenWrapperDirNotOnPath(t *testing.T) {
+	t.Parallel()
+	api, h := newFakeAPI(), newTestHost(t)
+	h.vars["PATH"] = "/usr/bin"
+	_, stderr, err := runInference(t, api, h, runOpts{}, "setup", "claude-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr, "~/.local/bin is not on PATH") {
+		t.Errorf("expected a PATH warning, stderr:\n%s", stderr)
+	}
+}
+
+func TestSetupPiKeepsOtherProvidersAndRemoveRestores(t *testing.T) {
+	t.Parallel()
+	api, h := newFakeAPI(), newTestHost(t)
+	path := h.path(".pi/agent/models.json")
+	orig := "{\n  \"providers\": {\n    \"ollama\": {\"baseUrl\": \"http://localhost:11434/v1\", \"api\": \"openai-completions\"}\n  }\n}\n"
+	writeFile(t, path, orig)
+	out, _, err := runInference(t, api, h, runOpts{}, "setup", "pi", "--model", "qwen3-coder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pi := readFile(t, path)
+	for _, want := range []string{`"ollama"`, `"verda": {`, `"baseUrl": "https://inference.verda.com/v1"`, `"api": "openai-completions"`,
+		`"apiKey": "!cat \"$HOME/.verda/agents/pi.key\""`, `"id": "Qwen/Qwen3-Coder"`, `"contextWindow": 262144`, `"maxTokens": 65536`} {
+		if !strings.Contains(pi, want) {
+			t.Errorf("models.json missing %s:\n%s", want, pi)
+		}
+	}
+	if strings.Contains(pi, "dcs_") {
+		t.Errorf("models.json must not inline the key:\n%s", pi)
+	}
+	assertMode(t, filepath.Join(h.env.VerdaDir, "agents", "pi.key"), 0o600)
+	if !strings.Contains(out, "pi --provider verda --model Qwen/Qwen3-Coder") {
+		t.Errorf("missing start hint:\n%s", out)
+	}
+	if _, _, err := runInference(t, api, h, runOpts{}, "remove", "pi", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); got != orig {
+		t.Errorf("models.json not restored:\n%s", got)
+	}
+}
+
+func TestSetupPiFreshFileIsDeletedOnRemove(t *testing.T) {
+	t.Parallel()
+	api, h := newFakeAPI(), newTestHost(t)
+	h.vars["PI_CODING_AGENT_DIR"] = h.path("pi-home")
+	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "pi"); err != nil {
+		t.Fatal(err)
+	}
+	if pi := readFile(t, h.path("pi-home/models.json")); !strings.Contains(pi, `"$schema": "`+piSchema+`"`) {
+		t.Errorf("fresh models.json:\n%s", pi)
+	}
+	if _, _, err := runInference(t, api, h, runOpts{}, "remove", "pi", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	assertMissing(t, h.path("pi-home/models.json"))
+}
+
+// Naming an agent needs no --model, --yes or prompt: the first available model is used.
+func TestSetupNamedAgentPicksDefaultModel(t *testing.T) {
+	t.Parallel()
+	api, h := newFakeAPI(), newTestHost(t)
+	out, _, err := runInference(t, api, h, runOpts{format: "json"}, "setup", "opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res setupResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Models) != 1 || res.Models[0] != "qwen3-coder" {
+		t.Errorf("models = %v, want the first available model", res.Models)
+	}
+}
+
+func TestSetupStoresCLIKeyInProfile(t *testing.T) {
+	t.Parallel()
+	api, h := newFakeAPI(), newTestHost(t)
+	creds := filepath.Join(h.env.VerdaDir, "credentials")
+	writeFile(t, creds, "[default]\nverda_client_id = abc\n\n[staging]\nverda_client_id = def\n")
+	o := runOpts{credentials: creds}
+	out, _, err := runInference(t, api, h, o, "setup", "opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := clioptions.LoadSharedCredentialsForProfile(creds, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ClientID != "abc" || !strings.HasPrefix(got.InferenceAPIKey, "dcs_") || got.InferenceAPIKeyID == "" {
+		t.Errorf("profile after setup: %+v", got)
+	}
+	if other, _ := clioptions.LoadSharedCredentialsForProfile(creds, "staging"); other.ClientID != "def" || other.InferenceAPIKey != "" {
+		t.Errorf("other profile changed: %+v", other)
+	}
+	assertMode(t, creds, 0o600)
+	if !strings.Contains(out, "verda CLI has an inference key") || strings.Contains(out, got.InferenceAPIKey) {
+		t.Errorf("stdout:\n%s", out)
+	}
+	if len(api.created) != 2 {
+		t.Fatalf("created = %v, want the opencode key and the CLI key", api.created)
+	}
+
+	if _, _, err := runInference(t, api, h, o, "setup", "opencode"); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.created) != 2 {
+		t.Errorf("re-run created keys: %v", api.created)
+	}
+	if _, _, err := runInference(t, api, h, o, "remove", "opencode", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := clioptions.LoadSharedCredentialsForProfile(creds, "default"); after.InferenceAPIKey != got.InferenceAPIKey {
+		t.Error("remove must keep the CLI key")
+	}
+
+	api.mu.Lock()
+	api.keys = slices.DeleteFunc(api.keys, func(k verda.InferenceAPIKey) bool { return k.ID == got.InferenceAPIKeyID })
+	api.mu.Unlock()
+	if _, _, err := runInference(t, api, h, o, "setup", "opencode"); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := clioptions.LoadSharedCredentialsForProfile(creds, "default"); after.InferenceAPIKey == got.InferenceAPIKey || after.InferenceAPIKeyID == got.InferenceAPIKeyID {
+		t.Error("a CLI key deleted on the server should be replaced")
+	}
 }
 
 func TestSetupAgentModeOutputHasNoPrompts(t *testing.T) {
@@ -513,7 +646,7 @@ func TestSetupInteractive(t *testing.T) {
 
 	api, h := newFakeAPI(), newTestHost(t)
 	h.installed = []string{"kimi"}
-	p := tuitest.New().AddMultiSelect([]int{1}).AddMultiSelect([]int{0}).AddConfirm(true)
+	p := tuitest.New().AddMultiSelect([]int{0}).AddMultiSelect([]int{0}).AddConfirm(true)
 	out, stderr, err := runInference(t, api, h, runOpts{prompter: p}, "setup")
 	if err != nil {
 		t.Fatal(err)
@@ -529,11 +662,18 @@ func TestSetupInteractive(t *testing.T) {
 	if err := os.Remove(h2.path(".kimi-code")); err != nil {
 		t.Fatal(err)
 	}
-	_, stderr, err = runInference(t, api, h2, runOpts{prompter: tuitest.New().AddMultiSelect([]int{1})}, "setup")
+	_, stderr, err = runInference(t, api, h2, runOpts{prompter: tuitest.New().AddMultiSelect([]int{3})}, "setup")
 	if err != nil || !strings.Contains(stderr, "Skipping Kimi Code:") {
 		t.Errorf("uninitialized kimi should be skipped: %v\n%s", err, stderr)
 	}
 
+	// A named agent on a terminal still runs without any prompt.
+	h3 := newTestHost(t)
+	if _, _, err := runInference(t, api, h3, runOpts{prompter: tuitest.New()}, "setup", "opencode"); err != nil {
+		t.Fatalf("named agent should not prompt: %v", err)
+	}
+
+	h.installed = []string{"opencode", "kimi"}
 	declined := tuitest.New().AddMultiSelect([]int{0}).AddMultiSelect([]int{0}).AddConfirm(false)
 	if _, _, err := runInference(t, api, h, runOpts{prompter: declined}, "setup"); err != nil {
 		t.Fatal(err)
