@@ -6,18 +6,21 @@
 - `models get` / `subscriptions enable|disable` take the model **code**; requests to the API use `endpoint_model`.
 
 ## Setup / remove invariants
-- **Add, never replace.** Only `verda`-named entries are written: `provider(s).verda` (opencode), `[providers.verda]` + `[models."verda/*"]` (kimi), `[model_providers.verda]` (codex). Never touch `model`/`default_model` or other providers.
+- **Add, never replace.** Only `verda`-named entries are written: `provider(s).verda` (opencode), `providers.verda` (pi), `[providers.verda]` + `[models."verda/*"]` (kimi), `[model_providers.verda]` (codex). Claude Code gets files of our own (`~/.verda/agents/claude-code.json`, `~/.local/bin/claude-verda`); `~/.claude` is never touched. Never touch `model`/`default_model` or other providers.
 - **Byte preservation.** JSONC edits go through the hujson AST (`jsonc.go`), never `Patch`/`Format` (they reflow the file). TOML edits are text-level (`replaceTOMLTables`) and validated with go-toml before and after; an unparsable file is refused, never rewritten. Tests assert setup→remove restores the original bytes.
 - **Backups**: a pre-existing file gets `<file>.verda-bak` the first time verda changes it (`backupOnce` never overwrites). Writes are atomic (temp + rename) and follow symlinks.
 - **Keys**: one key per agent per machine, label `verda-cli <agent> (<hostname>)` (≤128 runes). Re-run reuses it when the API still lists the id and the plaintext is readable locally; otherwise a new key is created and the old id deleted after the configs are rewritten. A key created in a run whose file writes fail is deleted again.
 - **Plaintext key** never goes to stdout/JSON from setup, never to `DebugJSON`; only `keys create` prints it (once). The SDK type redacts under `fmt` but not `encoding/json`.
 - **Profiles**: agent configs are machine-global, so an agent belongs to one profile; setup/remove for another profile is refused with the command to run.
-- **Experimental agents** (`codex`, `claude-code`) need `/v1/responses` / `/v1/messages`, served only by the Global Router; hidden behind `--experimental-agents`. `remove` accepts them without the flag.
+- **Modes**: no arguments on a TTY → checklist of the agents found (PATH or state; all agents when none is found), model checklist, one confirmation. Named agents → no prompt at all, even on a TTY (`resolveInputs` turns `interactive` off); models from `--model`, else state, else `defaultSetupModel`. Only `--rotate` in agent mode needs `--yes`.
+- **Profile key** (`clikey.go`): planned after `buildPlans` (needs the listed key ids); created only when the profile has no `verda_inference_api_key` or its id is gone; written with `options.WriteInferenceKeyToProfile`; `remove` never touches it. Skipped when there is no credentials file path.
+- **Experimental agents** (`codex`) need `/v1/responses`, served only by the Global Router; hidden behind `--experimental-agents`. `remove` accepts it without the flag.
 - **Never point tests at a real home.** All paths come from `hostEnv`; tests use `newTestHost(t)` + the in-memory `fakeAPI`.
 
 ## Gotchas
 - `--base-url` is the global API flag; the inference endpoint flag is `--inference-url`.
-- Non-interactive setup/remove need `--yes` (or `--dry-run`); setup without `--model` reuses the models recorded in state.
+- Non-interactive `remove` needs `--yes` (or `--dry-run`); named `setup` needs neither.
+- pi runs `"apiKey": "!cat <path>"` through the user's shell per request; the path comes from `shellPath`, so it is `"$HOME/…"`-quoted.
 - Kimi Code (not the archived Kimi CLI with `~/.kimi`): config is `$KIMI_CODE_HOME/config.toml` else `~/.kimi-code/config.toml`; provider `type = "openai"` (Chat Completions). Setup never creates the Kimi Code home — doing so before its first launch skips the `~/.kimi` migration prompt — so a missing home skips kimi interactively and is `AGENT_NOT_READY` otherwise (`agentDef.ready`).
 - Kimi requires `max_context_size`; when the API has no `context_length`, 131072 is used and a warning is printed. `max_output_size` is written only when the API has `max_output_length`.
 - opencode version: `opencode --version` major ≥ 2 → `providers` (v2) format, else v1; unknown version → v2 only if the file already has `providers`. Switching formats removes our entry from the other key.
