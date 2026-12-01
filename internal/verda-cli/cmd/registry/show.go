@@ -128,10 +128,6 @@ func runShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams, profile, credential
 	return nil
 }
 
-// writeExpiryWarnings prints a red ErrOut line when credentials are past
-// their expiry, and a yellow ErrOut line when they are within
-// nearExpiryDays of expiring. No warning is emitted when expiry is unknown
-// (zero time) or more than nearExpiryDays out.
 // statusPayload builds the `registry show` document for profile from the
 // credentials file at path. A missing file, section or key is "not
 // configured" (creds nil; payload carries registry_configured=false +
@@ -163,6 +159,10 @@ func statusPayload(profile, path string) (map[string]any, *options.RegistryCrede
 	return payload, creds
 }
 
+// writeExpiryWarnings prints a red ErrOut line when credentials are past
+// their expiry, and a yellow ErrOut line when they are within
+// nearExpiryDays of expiring. No warning is emitted when expiry is unknown
+// (zero time) or more than nearExpiryDays out.
 func writeExpiryWarnings(ioStreams cmdutil.IOStreams, creds *options.RegistryCredentials, expired, hasExpiry bool, daysRemaining int) {
 	if !hasExpiry {
 		return
