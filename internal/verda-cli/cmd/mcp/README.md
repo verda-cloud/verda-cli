@@ -54,14 +54,20 @@ Credentials are shared with the CLI — run `verda auth login` first in the same
 | `describe_batchjob` | no | `name` (required) |
 | `create_batchjob` | **yes, billing** — `confirm:true` required | `name`, `image`, `compute`, `deadline_seconds`, `confirm` (required); `compute_size`, `port`, `registry_credentials`, `env[]`, `env_secrets[]`, `entrypoint[]`, `cmd[]`, `secret_mounts[]`, `max_replicas`, `request_ttl_seconds` |
 | `batchjob_action` | **action-dependent** | `name`, `action` (`pause`/`resume`/`purge_queue`/`delete`; required); `confirm`, `wait`, `timeout_ms` (delete) |
+| `registry_status` | no | `profile` (credential status for vccr.io; never the secret) |
+| `list_registry_repositories` | no | `profile` |
+| `list_registry_tags` | no | `repository` (required); `limit`, `profile` |
+| `delete_registry_image` | **yes, destructive** — `confirm:true` required | `target` (`REPOSITORY`, `REPOSITORY:TAG` or `REPOSITORY@DIGEST`), `confirm` (required); `profile` |
 
 Hibernate is deprecated and will be removed in a future version. It discontinues compute and retains volumes. Retained volumes continue billing.
+
+The container registry tools are `verda registry` (vccr.io) without the TUI. They authenticate with the registry credentials saved by `verda registry configure` for `profile` (default: the active CLI profile), not with the API login, so they work — or fail with `registry_not_configured` / `registry_credential_expired` — independently of the other tools; `registry_status` reports which. `list_registry_tags` reads Harbor's artifact API (digest, size, push time, newest first, `metadata_source: "harbor"`) and falls back to the Docker v2 tag list plus per-tag HEAD when the credential cannot read image details (`"registry"`, no push times, `limit` caps the metadata lookups like `tags --limit`); every row carries a `pull_ref` ready for `create_container`. `delete_registry_image` is `registry delete --yes`: a bare repository target removes every image, a tag or digest target removes that image and every tag on the same digest. Pushing and copying images stays CLI-only (`verda registry push` / `copy`): a multi-GB transfer outlives `--timeout` and has no progress channel over MCP.
 
 Serverless arguments use the CLI's vocabulary with underscores: env vars are `KEY=VALUE` / `KEY=SECRET_NAME` strings, secret mounts are `SECRET:/path`, durations are whole seconds (`*_seconds`). The create tools build their request through the same `cmd/serverless` code as `verda container create` / `verda batchjob create`, so the scratch `/data` mount, the `:latest` rejection, the queue presets (`instant`=1, `balanced`=3, `cost-saver`=6) and the defaults are identical on both surfaces.
 
 ## Confirmation contract
 
-Tools that create billed resources (`create_vm`, `create_volume`, `create_container`, `create_batchjob`, `scale_container`) or perform destructive actions (`vm_action` with `shutdown`, `force_shutdown`, `hibernate` (deprecated), `delete`; `container_action` with `restart`, `purge_queue`, `delete`; `batchjob_action` with `purge_queue`, `delete`; `unset_container_env`; `delete_secret`, `delete_file_secret`, `delete_registry_credentials`) require the boolean argument `confirm: true`. This mirrors `--yes` in the CLI's `--agent` mode: the gated set is exactly the set of CLI verbs that require `--yes` there (`pause`, `resume` and `env set` are gated on neither surface).
+Tools that create billed resources (`create_vm`, `create_volume`, `create_container`, `create_batchjob`, `scale_container`) or perform destructive actions (`vm_action` with `shutdown`, `force_shutdown`, `hibernate` (deprecated), `delete`; `container_action` with `restart`, `purge_queue`, `delete`; `batchjob_action` with `purge_queue`, `delete`; `unset_container_env`; `delete_secret`, `delete_file_secret`, `delete_registry_credentials`; `delete_registry_image`) require the boolean argument `confirm: true`. This mirrors `--yes` in the CLI's `--agent` mode: the gated set is exactly the set of CLI verbs that require `--yes` there (`pause`, `resume` and `env set` are gated on neither surface).
 
 Without it, the tool fails with `isError: true` and a JSON payload following the CLI agent-error envelope (see [docs/agent-errors.md](../../../docs/agent-errors.md)):
 
@@ -92,7 +98,7 @@ With `wait: true`, the tool polls the instance (up to 5 minutes) until it reache
 
 ## Secrets
 
-No tool returns a secret value and no tool creates a secret or registry credentials: that would put the value in the agent transcript. `list_secrets` and `list_registry_credentials` return names and metadata; creation is `verda container secret create`, `file-secret create`, `registry-creds create` or the web console. Plain `env` values are visible to anyone who can describe the deployment, exactly as with `verda container describe -o json`; `env_secrets` shows only the secret name.
+No tool returns a secret value and no tool creates a secret or registry credentials: that would put the value in the agent transcript. `list_secrets` and `list_registry_credentials` return names and metadata; creation is `verda container secret create`, `file-secret create`, `registry-creds create` or the web console. The same holds for the vccr.io credentials: `registry_status` reports endpoint, project, username and expiry, never the secret, and configuring them is `verda registry configure` (paste-driven, see `cmd/registry`). Plain `env` values are visible to anyone who can describe the deployment, exactly as with `verda container describe -o json`; `env_secrets` shows only the secret name.
 
 ## Argument typing
 
@@ -118,4 +124,5 @@ mcp-go does not validate arguments against the declared schema. All handlers typ
 - `tools_container_scale.go` — `scale_container` on the cobra-free `cmd/serverless/scaling` package
 - `tools_container_env.go` — env get/set/unset keyed on the inner container via `serverless.ContainerNameOf`
 - `tools_batchjob.go` — batch-job list/describe/create/action
+- `tools_registry.go` — container registry (vccr.io) status/ls/tags/delete on `registry.Session` (`cmd/registry/api.go`); `Server.registryOpen` / `registryStatus` are the test seams
 - `server_test.go` — strict helper + envelope tests; `lazy_init_test.go` — concurrent-init race repro (`-race`); `tools_test.go` and `tools_*_test.go` — handler tests against `tests/contract/mockapi`

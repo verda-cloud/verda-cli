@@ -7,6 +7,7 @@
 - Parent: `verda registry` (aliases: `vccr` canonical, `vcr` legacy)
 - Subcommands: `configure`, `configure-docker` (alias `login`), `show`, `ls`, `tags`, `push`, `copy` (alias `cp`), `delete` (aliases `del`, `rm`)
 - Files:
+  - `api.go` -- `Session` (`OpenSession` / `NewSessionWith` / `Status` + `ListRepositories`, `ListTags`, `Delete`): the cobra-free surface `cmd/mcp`'s registry tools run on. It reuses the RunE pre-flight (`resolveProfile`, `credentialsFilePath`, `checkExpiry`, `errNoProjectID`), `Normalize`, `resolveDeleteTarget`, `lookupArtifact`, `fetchTagRows`, `repoPullBase`, `translateErrorWithExpiry` and the `new*DeleteResult` constructors — add registry behavior here or in the shared helpers, never in the MCP handler. `ListTags` takes Harbor artifacts first and falls back to v2 `Tags` + `Head` on `registry_access_denied`, like interactive `ls`. No ggcr import (it only calls `fetchTagRows`).
   - `registry.go` -- Parent command registration. Visible in `verda --help` with a `(beta)` marker on `Short`; registered unconditionally in `cmd/cmd.go` (no env gate).
   - `configure.go` -- Credential setup (three input modes: `--paste`, `--username/--password-stdin/--endpoint`, interactive wizard).
   - `wizard.go` -- Bubbletea wizard steps for `configure`.
@@ -164,6 +165,7 @@ Before each `Write`, we `Head` the destination ref:
 ## Relationships
 
 - `cmdutil` (`internal/verda-cli/cmd/util`) -- `Factory`, `IOStreams`, `DebugJSON`, `WriteStructured`, `AgentError`, `NewConfirmationRequiredError`, `LongDesc`, `Examples`, `UsageErrorf`, exit-code constants.
+- `cmd/mcp` (consumer) -- imports `Session`, `RepositoryLister`, `RepositoryInfo`, `ArtifactInfo`, `DeleteResult`, `MetadataSource*` from `api.go`; its tests build sessions with `NewSessionWith` + a local fake lister, so the package swap points stay unexported.
 - `options` -- `RegistryCredentials`, `LoadRegistryCredentialsForProfile`, `WriteRegistryCredentialsToProfile`, `DefaultCredentialsFilePath`, `EnsureVerdaDir`.
 - `pkg/tui/wizard` -- imported by `configure.go` only (the credential-setup wizard).
 - `pkg/tui` -- `WithConfirmDefault` for the overwrite prompt in `copy`.

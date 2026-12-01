@@ -17,6 +17,7 @@
 - Billing: `create_vm`, `create_volume` — `confirm: true` always required (schema marks it Required, but mcp-go does not enforce schemas — the handler gate is the enforcement)
 - Destructive `vm_action`: `shutdown`, `force_shutdown`, `hibernate` (deprecated), `delete` — gated via the `vmActions` table's `destructive` flag
 - Serverless, mirroring the CLI `--yes` set exactly: `create_container`, `create_batchjob`, `scale_container`, `unset_container_env`, `delete_secret` / `delete_file_secret` / `delete_registry_credentials` always; `container_action` for `restart` / `purge_queue` / `delete`; `batchjob_action` for `purge_queue` / `delete` (`containerActions` / `batchjobActions` tables). `pause`, `resume`, `set_container_env` are NOT gated, as in the CLI
+- Registry: `delete_registry_image` always (`registry delete --yes`); the gate runs before the credentials file is even read (`TestDeleteRegistryImageConfirmGate` asserts `registryOpen` was not called)
 - The gate runs BEFORE `verdaClient()`/API calls; a refused call must have zero side effects. Serverless create/scale run the offline `Request()` validation before the gate so argument errors surface first; tests assert zero requests via `mock.RequestCount`
 - Agent-facing codes: `CONFIRMATION_REQUIRED`, `VALIDATION_ERROR`, `MISSING_REQUIRED_FLAGS` — same names as the CLI `--agent` contract
 
@@ -36,6 +37,14 @@
 - Env tools resolve the inner container with `serverless.ContainerNameOf` and read the grouped env GET via `serverless.FetchEnvVars`; never send the deployment name as `container_name` (production 404). `set` splits add/update with `serverless.PartitionEnvVars`
 - `argReader` latches the first argument error so the many-argument handlers stay under gocyclo; `optionalIntPtr` (nil = absent) is mandatory where 0 is legal (`min_replicas`, `cpu_util` off): `optionalInt` cannot tell absent from 0
 
+### Registry (vccr.io): import, never mirror
+- `tools_registry.go` runs on `registry.Session` (`cmd/registry/api.go`): `OpenSession` is the RunE pre-flight (profile → credentials file → `checkExpiry` → project id), `ListRepositories` / `ListTags` / `Delete` reuse the CLI's Harbor client, ref normalization (`resolveDeleteTarget`), error translation and `DeleteResult` constructors. New registry behavior goes into the Session, not the handler
+- The registry tools never call `verdaClient()`: the registry credentials file is the auth. `Server.registryOpen` / `Server.registryStatus` are plain func fields set in `newServer` (read-only after construction, so no `clientOnce`); tests replace them with `registry.NewSessionWith(creds, fakeLister, nil)`
+- Registry errors are pre-translated `*cmdutil.AgentError`s with `registry_*` codes; `toolErrorResult` passes them through unchanged (`ClassifyError` step 1), so agents see `registry_not_configured`, `registry_credential_expired`, `registry_access_denied`, `registry_delete_blocked`, … exactly as `--agent` does
+- `list_registry_tags` prefers Harbor artifacts (one call, push times) and falls back to v2 tags + HEAD only on `registry_access_denied` — the same fork interactive `ls` takes; the fallback honors `limit` (default 50, like `tags --limit`) and reports `metadata_source` / `metadata_capped` so the agent knows what is missing
+- No `push` / `copy` tools: data-plane transfers run on `cmd.Context()` in the CLI precisely because they outlive `--timeout`; over MCP there is no progress channel and no cancellation beyond the request. Revisit only with an accepted/background design
+- No `configure` tool: the secret would travel through the transcript (same rule as `create_secret`); `registry_status` is the read side
+
 ### Strict args
 - mcp-go v0.47 performs NO schema validation or coercion for arguments — `GetArguments()` returns the raw map; handlers must reject wrong types themselves
 - Use the strict helpers in `server.go`; never write `v, _ := m["x"].(string)` (silent zero values were review NEW-6)
@@ -47,13 +56,13 @@
 - `NewServer(nil)` is used by tests for registration-only checks — handlers would nil-deref on use; always pass a real client when testing handlers (`tools_test.go` shows the `mockapi` pattern)
 - `create_vm`'s `wait` default is `true` (local `pollInstance`, 3s interval); `vm_action`'s `wait` default is `false`
 - `add_ssh_key` is additive (not destructive/billing) — intentionally NOT gated
-- No MCP tools exist for `verda registry` (vccr.io) or startup-script mutations; if added, they need the same gate treatment
+- No MCP tools exist for startup-script mutations or for `verda registry push` / `copy` / `configure` (see "Registry" above); if added, they need the same gate treatment
 - No tool creates a secret, file secret or registry credentials (the value would travel through the agent transcript) and none returns a value; `list_secrets` is names only (`TestListSecretsNamesOnly` greps the output for `"value"`)
 - `list_containers` without `status` carries no status (the list endpoint has none); with `status` it reads one status per row (`filterContainersByStatus`, 8 reads in flight so they share the `--timeout` budget concurrently). A row whose read failed is KEPT with `status_error` and no `status`: silently dropping it would hand the agent an incomplete list it cannot detect
 - `unset_container_env` reports `removed` as observed (vars before minus after), not the request length; `set_container_env` says so in the error when adds landed and the update failed
 - `update_container` / `update_batchjob` are absent: the CLI merge depends on `cmd.Flags().Changed()`; `scale_container` and the env tools cover the common changes
 
 ## Relationships
-- Imports `cmdutil` for `PollInstanceStatus`, `Poll`, `WaitOptions`, `UniqueVolumeIDs`, `VolumeHourlyPrice`, `HoursInMonth`, `ValidVolumeTypeNames`; `cmd/serverless` for the exported create builders, env helpers, `DeleteTimeout`, `ResolveQueueLoad`, `Preset*`; `cmd/serverless/scaling` for `Change`, `Wait`, `BoundWarning`, `FieldError`
+- Imports `cmdutil` for `PollInstanceStatus`, `Poll`, `WaitOptions`, `UniqueVolumeIDs`, `VolumeHourlyPrice`, `HoursInMonth`, `ValidVolumeTypeNames`; `cmd/serverless` for the exported create builders, env helpers, `DeleteTimeout`, `ResolveQueueLoad`, `Preset*`; `cmd/serverless/scaling` for `Change`, `Wait`, `BoundWarning`, `FieldError`; `cmd/registry` for `Session` (`OpenSession`, `NewSessionWith`, `Status`), `RepositoryLister` (fakes in tests) and the `MetadataSource*` constants
 - Tests reuse `tests/contract/mockapi` (in-process mock API, covers oauth + instances + volumes + volume-types + ssh-keys + availability + balance + container deployments incl. env vars + job deployments + serverless catalog); `mock.RequestCount(method, path)` is the zero-side-effects probe, `DeleteQueries()` the `timeout`/`force` wire check
 - mcp-go: `github.com/mark3labs/mcp-go@v0.47` — `AddTool` + `ToolHandlerFunc`; handler signature `(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error)`

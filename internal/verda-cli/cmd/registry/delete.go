@@ -39,13 +39,13 @@ type deleteOptions struct {
 }
 
 // deleteAction labels the two operations the command performs. They show
-// up in structured output (deleteResult.Action) and in debug traces.
+// up in structured output (DeleteResult.Action) and in debug traces.
 const (
 	deleteActionRepository = "delete_repository"
 	deleteActionArtifact   = "delete_artifact"
 )
 
-// deleteResult is the structured payload emitted in agent mode (JSON/YAML).
+// DeleteResult is the structured payload emitted in agent mode (JSON/YAML).
 // Fields are optional per action:
 //
 //   - delete_repository sets Repository + DeletedArtifacts (best-effort
@@ -56,7 +56,7 @@ const (
 //
 // The envelope stays stable even if we later add per-action fields —
 // agents should key on Action to decide which sub-schema applies.
-type deleteResult struct {
+type DeleteResult struct {
 	Action           string   `json:"action" yaml:"action"`
 	Repository       string   `json:"repository" yaml:"repository"`
 	Reference        string   `json:"reference,omitempty" yaml:"reference,omitempty"`
@@ -153,12 +153,7 @@ func runDelete(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		return err
 	}
 	if creds.ProjectID == "" {
-		return &cmdutil.AgentError{
-			Code: kindRegistryNotConfigured,
-			Message: "Active credential has no project id. Re-run `verda registry configure` " +
-				"with the docker-login string from the Verda UI.",
-			ExitCode: cmdutil.ExitBadArgs,
-		}
+		return errNoProjectID()
 	}
 
 	lister := buildHarborLister(creds, RetryConfig{})
@@ -234,11 +229,32 @@ func classifyTarget(raw string) (isArtifact, isDigest bool) {
 // the delete an expired ctx.
 func runDeleteTarget(ctx, promptCtx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams,
 	lister RepositoryLister, creds *options.RegistryCredentials, target string, yes bool) error {
+	dt, err := resolveDeleteTarget(target, creds)
+	if err != nil {
+		return err
+	}
+	if dt.isArtifact {
+		return deleteArtifactFlow(ctx, promptCtx, f, ioStreams, lister, creds, dt.repository, dt.reference, yes)
+	}
+	return deleteRepositoryFlow(ctx, promptCtx, f, ioStreams, lister, creds, dt.repository, yes)
+}
+
+// deleteTarget is a classified, project-checked delete target: the
+// project-relative repository plus, for artifact deletes, the tag or digest.
+type deleteTarget struct {
+	repository string
+	reference  string // tag or "sha256:..." digest; "" for a whole-repo delete
+	isArtifact bool
+}
+
+// resolveDeleteTarget is the shared front half of the CLI flag path and the
+// MCP tool: classify the shape, expand a short ref, reject cross-project refs.
+func resolveDeleteTarget(target string, creds *options.RegistryCredentials) (deleteTarget, error) {
 	isArtifact, _ := classifyTarget(target)
 
 	ref, err := Normalize(target, creds)
 	if err != nil {
-		return &cmdutil.AgentError{
+		return deleteTarget{}, &cmdutil.AgentError{
 			Code:     kindRegistryInvalidReference,
 			Message:  err.Error(),
 			ExitCode: cmdutil.ExitBadArgs,
@@ -249,7 +265,7 @@ func runDeleteTarget(ctx, promptCtx context.Context, f cmdutil.Factory, ioStream
 		// could service even if we let it through — refusing here keeps
 		// the error message specific ("wrong project") instead of a
 		// confusing 403 from Harbor.
-		return &cmdutil.AgentError{
+		return deleteTarget{}, &cmdutil.AgentError{
 			Code: kindRegistryInvalidReference,
 			Message: fmt.Sprintf(
 				"Reference points at project %q but the active credential is for project %q. Use credentials for %q or rewrite the reference.",
@@ -259,14 +275,14 @@ func runDeleteTarget(ctx, promptCtx context.Context, f cmdutil.Factory, ioStream
 		}
 	}
 
+	dt := deleteTarget{repository: ref.Repository, isArtifact: isArtifact}
 	if isArtifact {
-		reference := ref.Digest
-		if reference == "" {
-			reference = ref.Tag
+		dt.reference = ref.Digest
+		if dt.reference == "" {
+			dt.reference = ref.Tag
 		}
-		return deleteArtifactFlow(ctx, promptCtx, f, ioStreams, lister, creds, ref.Repository, reference, yes)
 	}
-	return deleteRepositoryFlow(ctx, promptCtx, f, ioStreams, lister, creds, ref.Repository, yes)
+	return dt, nil
 }
 
 // deleteRepositoryFlow implements the "Delete image repository" dialog
@@ -314,15 +330,7 @@ func deleteRepositoryFlow(ctx, promptCtx context.Context, f cmdutil.Factory, ioS
 	}
 
 	if f.AgentMode() {
-		result := deleteResult{
-			Action:     deleteActionRepository,
-			Repository: repoName,
-			Status:     "completed",
-		}
-		if artifactCount >= 0 {
-			result.DeletedArtifacts = artifactCount
-		}
-		_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
+		_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), newRepositoryDeleteResult(repoName, artifactCount))
 		return nil
 	}
 
@@ -377,22 +385,42 @@ func deleteArtifactFlow(ctx, promptCtx context.Context, f cmdutil.Factory, ioStr
 	}
 
 	if f.AgentMode() {
-		result := deleteResult{
-			Action:     deleteActionArtifact,
-			Repository: repoName,
-			Reference:  reference,
-			Status:     "completed",
-		}
-		if art != nil {
-			result.Digest = art.Digest
-			result.RemovedTags = append([]string(nil), art.Tags...)
-		}
-		_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
+		_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), newArtifactDeleteResult(repoName, reference, art))
 		return nil
 	}
 
 	_, _ = fmt.Fprintf(ioStreams.Out, "Deleted image %s from %s.\n", reference, repoName)
 	return nil
+}
+
+// newRepositoryDeleteResult: artifactCount < 0 means the pre-delete count
+// lookup failed; the field is then omitted rather than zero-filled.
+func newRepositoryDeleteResult(repoName string, artifactCount int) DeleteResult {
+	result := DeleteResult{
+		Action:     deleteActionRepository,
+		Repository: repoName,
+		Status:     "completed",
+	}
+	if artifactCount >= 0 {
+		result.DeletedArtifacts = artifactCount
+	}
+	return result
+}
+
+// newArtifactDeleteResult: art is the best-effort pre-delete lookup (nil when
+// it failed); Digest / RemovedTags are filled only from it.
+func newArtifactDeleteResult(repoName, reference string, art *ArtifactInfo) DeleteResult {
+	result := DeleteResult{
+		Action:     deleteActionArtifact,
+		Repository: repoName,
+		Reference:  reference,
+		Status:     "completed",
+	}
+	if art != nil {
+		result.Digest = art.Digest
+		result.RemovedTags = append([]string(nil), art.Tags...)
+	}
+	return result
 }
 
 // lookupArtifact returns the ArtifactInfo for reference (digest or tag)

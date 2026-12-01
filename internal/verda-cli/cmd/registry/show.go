@@ -84,15 +84,9 @@ func runShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams, profile, credential
 	path := credentialsFilePath(credentialsFile)
 	outputFormat := f.OutputFormat()
 
-	creds, err := options.LoadRegistryCredentialsForProfile(path, profile)
+	payload, creds := statusPayload(profile, path)
 
-	// Treat a missing file, missing section, or empty keys as "not configured".
-	// This is intentional — `show` is a status command, not a validator.
-	if err != nil || creds == nil || !creds.HasCredentials() {
-		payload := map[string]any{
-			"registry_configured": false,
-			"profile":             profile,
-		}
+	if creds == nil {
 		if wrote, werr := cmdutil.WriteStructured(ioStreams.Out, outputFormat, payload); wrote {
 			return werr
 		}
@@ -102,25 +96,9 @@ func runShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams, profile, credential
 		return nil
 	}
 
-	// Configured path.
 	expired := creds.IsExpired()
 	daysRemaining := creds.DaysRemaining()
 	hasExpiry := !creds.ExpiresAt.IsZero()
-
-	payload := map[string]any{
-		"registry_configured": true,
-		"profile":             profile,
-		"username":            creds.Username,
-		"endpoint":            creds.Endpoint,
-		"project_id":          creds.ProjectID,
-	}
-	if hasExpiry {
-		payload["expires_at"] = creds.ExpiresAt.UTC().Format(time.RFC3339)
-		payload["days_remaining"] = daysRemaining
-		if expired {
-			payload["expired"] = true
-		}
-	}
 
 	if wrote, werr := cmdutil.WriteStructured(ioStreams.Out, outputFormat, payload); wrote {
 		if werr != nil {
@@ -154,6 +132,37 @@ func runShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams, profile, credential
 // their expiry, and a yellow ErrOut line when they are within
 // nearExpiryDays of expiring. No warning is emitted when expiry is unknown
 // (zero time) or more than nearExpiryDays out.
+// statusPayload builds the `registry show` document for profile from the
+// credentials file at path. A missing file, section or key is "not
+// configured" (creds nil; payload carries registry_configured=false +
+// profile) — show is a status command, not a validator. The secret never
+// enters the payload; MCP's registry_status returns it verbatim.
+func statusPayload(profile, path string) (map[string]any, *options.RegistryCredentials) {
+	creds, err := options.LoadRegistryCredentialsForProfile(path, profile)
+	if err != nil || creds == nil || !creds.HasCredentials() {
+		return map[string]any{
+			"registry_configured": false,
+			"profile":             profile,
+		}, nil
+	}
+
+	payload := map[string]any{
+		"registry_configured": true,
+		"profile":             profile,
+		"username":            creds.Username,
+		"endpoint":            creds.Endpoint,
+		"project_id":          creds.ProjectID,
+	}
+	if !creds.ExpiresAt.IsZero() {
+		payload["expires_at"] = creds.ExpiresAt.UTC().Format(time.RFC3339)
+		payload["days_remaining"] = creds.DaysRemaining()
+		if creds.IsExpired() {
+			payload["expired"] = true
+		}
+	}
+	return payload, creds
+}
+
 func writeExpiryWarnings(ioStreams cmdutil.IOStreams, creds *options.RegistryCredentials, expired, hasExpiry bool, daysRemaining int) {
 	if !hasExpiry {
 		return
