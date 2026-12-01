@@ -39,7 +39,7 @@ All commands: `--agent -o json` (except `verda ssh` and `verda auth show`).
 | "inference API key", "dcs_ key" | `inference keys` / `inference keys create --label <l>` |
 | "token usage", "inference usage" | `inference usage` |
 | "rate limits", "RPM", "TPM" | `inference limits` |
-| "use Verda models in opencode / kimi", "connect my coding agent" | `inference setup <agent> --model <code> --yes` |
+| "use Verda models in Claude Code / opencode / pi / kimi", "connect my coding agent" | `inference setup <agent...> [--model <code>]` |
 | "bucket", "S3", "object storage", "list buckets" | `object-storage ls` |
 | "upload", "put file in bucket" | `object-storage cp ./file s3://bucket/key` |
 | "download", "get file from bucket" | `object-storage cp s3://bucket/key ./file` |
@@ -202,12 +202,13 @@ Rules:
 | `verda inference keys delete <id> --yes -o json` | **`--yes`** | `id`, `action`, `status` |
 | `verda inference usage -o json` | `--from`, `--to` (YYYY-MM-DD or RFC 3339), `--key <id>` | `rows[]` (`day`, `model`, `requests`, `input_tokens`, `cache_read_tokens`, `output_tokens`), `totals`, `range` |
 | `verda inference limits -o json` | `--all-tiers` | `tier`, `rate_limits[]` (`model_code`, `service_tier`, `rpm`, `tpm`, `max_enqueued_tokens`); `--all-tiers` returns a list |
-| `verda inference setup <agent...> --model <code> --yes -o json` | `--model` (repeatable), **`--yes`**, `--dry-run`, `--rotate`, `--inference-url` | `dry_run`, `profile`, `base_url`, `models`, `subscriptions[]` (`model`, `tier`, `action`), `agents[]` (`agent`, `key_action`, `key_id`, `key_label`, `files[]`, `start[]`), `shell` |
+| `verda inference setup <agent...> -o json` | `--model` (repeatable), `--dry-run`, `--rotate` (**`--yes`** in agent mode), `--inference-url` | `dry_run`, `profile`, `base_url`, `models`, `subscriptions[]` (`model`, `tier`, `action`), `agents[]` (`agent`, `key_action`, `key_id`, `key_label`, `files[]`, `start[]`), `cli_key` (`action`, `label`, `key_id`, `file`), `shell` |
 | `verda inference remove <agent...> --yes -o json` | **`--yes`**, `--dry-run` | `agents[]` (`agent`, `key_id`, `key_deleted`, `files[]`) |
 
-Agents: `opencode`, `kimi` (Kimi Code, `~/.kimi-code`). Setup without `--model` reuses the models of an
-earlier setup. Errors: `MISSING_REQUIRED_FLAGS` (agent/model), `CONFIRMATION_REQUIRED`
-(no `--yes`), `VALIDATION_ERROR` (unknown agent/model, agent set up by another profile),
+Agents: `claude-code` (alias `claude`; starts with `claude-verda`), `opencode`, `pi`, `kimi` (Kimi Code,
+`~/.kimi-code`). Named agents are set up without a prompt; without `--model`, setup reuses the models of an
+earlier setup or takes the first available text model. Errors: `MISSING_REQUIRED_FLAGS` (no agent),
+`CONFIRMATION_REQUIRED` (`--rotate` without `--yes`), `VALIDATION_ERROR` (unknown agent/model, agent set up by another profile),
 `AGENT_NOT_READY` (Kimi Code never launched: tell the user to run `kimi` once or `kimi migrate`).
 
 ## Efficiency
