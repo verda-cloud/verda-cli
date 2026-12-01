@@ -290,7 +290,7 @@ func TestDelete_Agent_JSON(t *testing.T) {
 	if err := runDeleteForTest(t, f, streams, "library/hello-world", "--yes"); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	var payload deleteResult
+	var payload DeleteResult
 	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 		t.Fatalf("invalid json: %v\n%s", err, out.String())
 	}
@@ -328,7 +328,7 @@ func TestDelete_Agent_JSON_Artifact(t *testing.T) {
 	if err := runDeleteForTest(t, f, streams, "library/hello-world:latest", "--yes"); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	var payload deleteResult
+	var payload DeleteResult
 	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 		t.Fatalf("invalid json: %v\n%s", err, out.String())
 	}

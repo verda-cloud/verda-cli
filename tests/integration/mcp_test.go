@@ -204,6 +204,7 @@ func TestMCP_ToolsList(t *testing.T) {
 		"list_containers", "describe_container", "list_container_replicas", "create_container", "container_action",
 		"scale_container", "get_container_env", "set_container_env", "unset_container_env",
 		"list_batchjobs", "describe_batchjob", "create_batchjob", "batchjob_action",
+		"registry_status", "list_registry_repositories", "list_registry_tags", "delete_registry_image",
 	}
 
 	toolNames := make(map[string]bool)

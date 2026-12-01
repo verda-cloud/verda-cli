@@ -19,6 +19,8 @@ Manage Verda Container Registry (VCR, `vccr.io`) credentials, browse repositorie
 
 The parent command also accepts the alias `vcr`, so `verda vcr ls` works identically to `verda registry ls`.
 
+AI agents get the non-interactive part of this surface over `verda mcp serve` as `registry_status`, `list_registry_repositories`, `list_registry_tags` and `delete_registry_image` (see `cmd/mcp/README.md`). They use the credentials saved by `configure`; `configure`, `push` and `copy` stay CLI-only.
+
 ## Global flags (inherited)
 
 `--profile`, `--credentials-file`, `--debug`, `--agent`, `-o json`/`yaml`, `--timeout`.
@@ -519,6 +521,7 @@ Switch per-command with `--profile staging` or persist it with `verda auth use s
 Key files:
 
 - `registry.go` -- parent command + subcommand registration
+- `api.go` -- `Session`: the cobra-free listing / tags / delete surface `verda mcp serve` runs its registry tools on (same pre-flight, Harbor client, reference normalization and error translation as the commands)
 - `configure.go`, `wizard.go`, `loginparse.go`, `path.go` -- credential setup (paste / wizard / flags), docker-login parser, credentials file path resolution
 - `show.go` -- status readout (near-expiry warning when < 7 days)
 - `login.go` -- merge VCR credentials into `~/.docker/config.json` (pure JSON manipulation; preserves unknown keys)
@@ -551,6 +554,7 @@ Business logic highlights:
 - **Interactive `ls` action menu**: on a TTY, `ls` routes through `f.Prompter().Select` to let the user pick a repository, then calls `RepositoryLister.ListArtifacts` and offers an action menu: get a pull URL (tag picker that prints the pull reference) or delete image(s) through the same confirm flow as `registry delete`. Non-TTY output is always the flat repo table; structured output (`-o json|yaml`) never enters the picker. TTY detection is swappable via `isTerminalFn` (shared with `copy` / `push_view.go`), which also lets tests exercise the picker path without a real terminal.
 - **Delete target classification**: `classifyTarget` inspects the raw positional argument's last path segment for `@` or `:` to distinguish bare repositories from artifact references, *before* calling `Normalize`. `Normalize` defaults the tag to `"latest"` for push/copy semantics — reusing that default for delete would silently convert `delete library/hello-world` into `delete library/hello-world:latest`, which is the wrong intent. Cross-project targets are rejected locally with `registry_invalid_reference` so the user gets a useful message instead of a 403 from Harbor.
 - **Policy-blocked deletes (HTTP 412)**: Harbor returns 412 when a project Tag Immutability / Tag Retention rule forbids the operation. `translateHarborError` maps that to `registry_delete_blocked` with a recovery message walking the user through editing the policy in the web UI or escalating to support; the Harbor response body (usually `"matched rule X"`) is folded into the message verbatim.
+- **MCP surface**: the MCP registry tools import `Session` rather than re-implementing the commands, so error codes, the Harbor-first / registry-fallback tag listing and the delete result shape are identical on both surfaces. Confirmation stays with the caller (`--yes` here, `confirm: true` over MCP).
 - **Interactive delete flow**: on a TTY with no positional arg, `delete` drives a two-level menu — outer picker over repositories (same `formatRepoRow` as `ls`), inner menu per repo (delete image(s) / delete repository / back / exit). The image-delete step uses `prompter.MultiSelect`, which natively supports Ctrl+A "select all" (see `pkg/tui/bubbletea/multiselect.go`); the prompt label advertises the keystroke. Batches run sequentially with partial-success reporting — one failing artifact never cancels siblings.
 
 Wizard flow (`configure`):

@@ -29,6 +29,7 @@ import (
 	pkgversion "github.com/verda-cloud/verda-cli/pkg/version"
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
+	"github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/registry"
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 )
 
@@ -43,6 +44,11 @@ type Server struct {
 	getClient  clientFunc
 	mcpServer  *server.MCPServer
 	apiTimeout time.Duration
+
+	// Registry (vccr.io) tools authenticate with the saved registry
+	// credentials, not the API client; see tools_registry.go.
+	registryOpen   registryOpenFn
+	registryStatus registryStatusFn
 }
 
 // SetAPITimeout bounds each tool's control-plane calls (the CLI --timeout);
@@ -71,20 +77,26 @@ func NewLazyServer(getClient clientFunc) *Server {
 // serverInstructions carries the confirm gate and the error envelope — the two
 // contracts that decide whether an agent spends money correctly. It is prompt
 // context in every session, so keep it short.
-const serverInstructions = `Verda Cloud: GPU/CPU instances, volumes, SSH keys, serverless containers
-and batch jobs.
+const serverInstructions = `Verda Cloud: GPU/CPU instances, volumes, SSH keys, serverless containers,
+batch jobs and the container registry (vccr.io).
 
 CONFIRM GATE — tools that create billing or destructive changes (create_vm,
 create_volume, vm_action with shutdown/force_shutdown/hibernate/delete,
 create_container, create_batchjob, scale_container, container_action and
-batchjob_action with restart/purge_queue/delete, unset_container_env, and the
-delete_secret / delete_file_secret / delete_registry_credentials tools) refuse
-to run unless you pass confirm: true. Show the user the exact target and its
+batchjob_action with restart/purge_queue/delete, unset_container_env,
+delete_registry_image, and the delete_secret / delete_file_secret /
+delete_registry_credentials tools) refuse to run unless you pass confirm: true. Show the user the exact target and its
 cost first, then retry with confirm. A refused call has no side effects.
 
 SECRETS — no tool returns a secret value, and none creates one: secrets and
 registry credentials are created with the verda CLI or the web console. Put
 sensitive values in env_secrets, never in env.
+
+REGISTRY — registry_status, list_registry_repositories, list_registry_tags and
+delete_registry_image use the credentials saved by "verda registry configure",
+not the API login. On registry_not_configured or registry_credential_expired
+the user must run that command; you cannot. Pushing and copying images is CLI
+only (verda registry push / copy).
 
 ERRORS — a failed tool returns isError with a JSON text payload:
   {"error": {"code": "...", "message": "...", "details": {...}}}
@@ -97,6 +109,8 @@ Branch on code, not on message text. Codes you should handle:
   NOT_FOUND               - re-list to find the correct id
   INSUFFICIENT_BALANCE    - stop and tell the user; do not retry
   API_ERROR               - upstream failure; details.status has the HTTP status
+  registry_*              - registry tools; registry_not_configured and
+                            registry_credential_expired need the user
 details.api_message, when present, is the upstream text kept verbatim.
 
 STATUS HONESTY — create/action tools return status "accepted" unless you pass
@@ -110,7 +124,11 @@ never sum or convert figures for them without saying you did, and always point
 them at the web console, which is authoritative for charges.`
 
 func newServer(getClient clientFunc) *Server {
-	s := &Server{getClient: getClient}
+	s := &Server{
+		getClient:      getClient,
+		registryOpen:   func() (*registry.Session, error) { return registry.OpenSession("", "") },
+		registryStatus: func() map[string]any { return registry.Status("", "") },
+	}
 
 	ver := pkgversion.Get().GitVersion
 	s.mcpServer = server.NewMCPServer(
@@ -129,6 +147,7 @@ func newServer(getClient clientFunc) *Server {
 	s.registerServerlessCatalogTools()
 	s.registerContainerTools()
 	s.registerBatchjobTools()
+	s.registerRegistryTools()
 
 	return s
 }

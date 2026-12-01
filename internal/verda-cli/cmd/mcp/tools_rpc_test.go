@@ -77,6 +77,7 @@ var serverlessToolNames = []string{
 	"list_containers", "describe_container", "list_container_replicas", "create_container", "container_action",
 	"scale_container", "get_container_env", "set_container_env", "unset_container_env",
 	"list_batchjobs", "describe_batchjob", "create_batchjob", "batchjob_action",
+	"registry_status", "list_registry_repositories", "list_registry_tags", "delete_registry_image",
 }
 
 func TestToolsListRegistersServerlessTools(t *testing.T) {
@@ -102,7 +103,8 @@ func TestToolsListRegistersServerlessTools(t *testing.T) {
 		props, _ := tool.InputSchema["properties"].(map[string]any)
 		switch tool.Name {
 		case "create_container", "create_batchjob", "scale_container", "unset_container_env",
-			"delete_secret", "delete_file_secret", "delete_registry_credentials", "container_action", "batchjob_action":
+			"delete_secret", "delete_file_secret", "delete_registry_credentials", "container_action", "batchjob_action",
+			"delete_registry_image":
 			if _, ok := props["confirm"]; !ok {
 				t.Errorf("%s must declare a confirm argument", tool.Name)
 			}
