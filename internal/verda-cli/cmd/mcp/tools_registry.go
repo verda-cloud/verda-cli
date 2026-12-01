@@ -28,19 +28,20 @@ import (
 // control-plane and run under apiContext. push / copy are deliberately absent:
 // a multi-GB transfer outlives --timeout and has no progress channel over MCP.
 //
+// No per-call profile: like every other tool, the registry tools act as the
+// profile the server started with (--auth.profile / VERDA_PROFILE / config),
+// which registry.OpenSession resolves from an empty override.
+//
 // registryOpen / registryStatus default to the registry package; tests swap
 // them (set before serving, read-only after — no clientOnce needed).
-type registryOpenFn func(profile string) (*registry.Session, error)
+type registryOpenFn func() (*registry.Session, error)
 
-type registryStatusFn func(profile string) map[string]any
-
-const registryProfileHint = "Credentials profile from `verda registry configure` (default: the active CLI profile)"
+type registryStatusFn func() map[string]any
 
 func (s *Server) registerRegistryTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("registry_status",
-			mcp.WithDescription("Show whether Verda Container Registry (vccr.io) credentials are configured for a profile: endpoint, project id, username and expiry. Never returns the secret. Call this first when a registry tool reports registry_not_configured or registry_credential_expired; credentials are configured with `verda registry configure`."),
-			mcp.WithString("profile", mcp.Description(registryProfileHint)),
+			mcp.WithDescription("Show whether Verda Container Registry (vccr.io) credentials are configured for the server's profile: endpoint, project id, username and expiry. Never returns the secret. Call this first when a registry tool reports registry_not_configured or registry_credential_expired; credentials are configured with `verda registry configure`."),
 		),
 		s.handleRegistryStatus,
 	)
@@ -48,7 +49,6 @@ func (s *Server) registerRegistryTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_registry_repositories",
 			mcp.WithDescription("List repositories in the Verda Container Registry project of the configured credentials (verda registry ls), with artifact and pull counts. Pull references are `<endpoint>/<project>/<name>:<tag>`; list_registry_tags gives them per tag."),
-			mcp.WithString("profile", mcp.Description(registryProfileHint)),
 		),
 		s.handleListRegistryRepositories,
 	)
@@ -58,7 +58,6 @@ func (s *Server) registerRegistryTools() {
 			mcp.WithDescription("List the tags of one repository in the Verda Container Registry (verda registry tags): digest, size, push time and the full pull reference per tag, newest first, plus untagged artifact digests. Use a pull_ref as `image` in create_container / create_batchjob. metadata_source is \"harbor\"; it is \"registry\" (no push times, metadata capped by limit) when the credential cannot read Harbor image details."),
 			mcp.WithString("repository", mcp.Required(), mcp.Description("Repository name from list_registry_repositories (e.g. my-app) or a full reference (vccr.io/<project>/my-app); a tag suffix is ignored")),
 			mcp.WithNumber("limit", mcp.Description("Cap on per-tag metadata lookups on the registry fallback path (default 50, 0 = unlimited)")),
-			mcp.WithString("profile", mcp.Description(registryProfileHint)),
 		),
 		s.handleListRegistryTags,
 	)
@@ -68,28 +67,19 @@ func (s *Server) registerRegistryTools() {
 			mcp.WithDescription("Delete from the Verda Container Registry (irreversible). REQUIRES confirm: true. target REPOSITORY deletes the whole repository with every image and tag; REPOSITORY:TAG or REPOSITORY@DIGEST deletes that image — and every other tag pointing at the same digest. Fails with registry_delete_blocked when a tag immutability or retention policy forbids it."),
 			mcp.WithString("target", mcp.Required(), mcp.Description("REPOSITORY, REPOSITORY:TAG or REPOSITORY@DIGEST (short names expand to the credential's project)")),
 			mcp.WithBoolean("confirm", mcp.Required(), mcp.Description(confirmParamHint)),
-			mcp.WithString("profile", mcp.Description(registryProfileHint)),
 		),
 		s.handleDeleteRegistryImage,
 	)
 }
 
 //nolint:gocritic // hugeParam: handler signature defined by mcp-go.
-func (s *Server) handleRegistryStatus(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	profile, err := optionalString(args(req), "profile")
-	if err != nil {
-		return toolErrorResult(err), nil
-	}
-	return jsonResult(s.registryStatus(profile))
+func (s *Server) handleRegistryStatus(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return jsonResult(s.registryStatus())
 }
 
 //nolint:gocritic // hugeParam: handler signature defined by mcp-go.
-func (s *Server) handleListRegistryRepositories(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	profile, err := optionalString(args(req), "profile")
-	if err != nil {
-		return toolErrorResult(err), nil
-	}
-	sess, err := s.registryOpen(profile)
+func (s *Server) handleListRegistryRepositories(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	sess, err := s.registryOpen()
 	if err != nil {
 		return toolErrorResult(err), nil
 	}
@@ -111,7 +101,6 @@ func (s *Server) handleListRegistryTags(ctx context.Context, req mcp.CallToolReq
 	r := &argReader{a: args(req)}
 	repo := r.reqStr("repository")
 	limit := r.intPtr("limit")
-	profile := r.str("profile")
 	if r.err != nil {
 		return toolErrorResult(r.err), nil
 	}
@@ -120,7 +109,7 @@ func (s *Server) handleListRegistryTags(ctx context.Context, req mcp.CallToolReq
 		metaCap = *limit
 	}
 
-	sess, err := s.registryOpen(profile)
+	sess, err := s.registryOpen()
 	if err != nil {
 		return toolErrorResult(err), nil
 	}
@@ -139,7 +128,6 @@ func (s *Server) handleDeleteRegistryImage(ctx context.Context, req mcp.CallTool
 	r := &argReader{a: args(req)}
 	target := r.reqStr("target")
 	confirm := r.boolean("confirm")
-	profile := r.str("profile")
 	if r.err != nil {
 		return toolErrorResult(r.err), nil
 	}
@@ -148,7 +136,7 @@ func (s *Server) handleDeleteRegistryImage(ctx context.Context, req mcp.CallTool
 		return toolErrorResult(confirmationRequiredError("delete_registry_image")), nil
 	}
 
-	sess, err := s.registryOpen(profile)
+	sess, err := s.registryOpen()
 	if err != nil {
 		return toolErrorResult(err), nil
 	}

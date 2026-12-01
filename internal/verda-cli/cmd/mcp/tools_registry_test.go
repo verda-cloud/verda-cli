@@ -73,47 +73,41 @@ func registryTestCreds() *options.RegistryCredentials {
 	}
 }
 
-// newRegistryServer wires a Server whose registry session is backed by the
-// fake; gotProfile records what the handler asked to open.
-func newRegistryServer(t *testing.T, harbor *fakeHarbor) (*Server, *string) {
+// newRegistryServer wires a Server whose registry session is backed by the fake.
+func newRegistryServer(t *testing.T, harbor *fakeHarbor) *Server {
 	t.Helper()
 	s := NewServer(nil)
-	gotProfile := new(string)
-	s.registryOpen = func(profile string) (*registry.Session, error) {
-		*gotProfile = profile
+	s.registryOpen = func() (*registry.Session, error) {
 		return registry.NewSessionWith(registryTestCreds(), harbor, nil), nil
 	}
-	s.registryStatus = func(profile string) map[string]any {
-		*gotProfile = profile
-		return map[string]any{"registry_configured": true, "profile": profile, "project_id": "proj"}
+	s.registryStatus = func() map[string]any {
+		return map[string]any{"registry_configured": true, "profile": "default", "project_id": "proj"}
 	}
-	return s, gotProfile
+	return s
 }
 
 func TestRegistryStatusTool(t *testing.T) {
 	t.Parallel()
-	s, gotProfile := newRegistryServer(t, &fakeHarbor{})
+	s := newRegistryServer(t, &fakeHarbor{})
 
-	out := parseSuccess(t, call(t, s.handleRegistryStatus, "registry_status", map[string]any{"profile": "staging"}))
-	if out["registry_configured"] != true || *gotProfile != "staging" {
-		t.Fatalf("status = %v (profile %q)", out, *gotProfile)
+	out := parseSuccess(t, call(t, s.handleRegistryStatus, "registry_status", map[string]any{}))
+	if out["registry_configured"] != true || out["project_id"] != "proj" {
+		t.Fatalf("status = %v", out)
 	}
-	assertFieldError(t, call(t, s.handleRegistryStatus, "registry_status", map[string]any{"profile": 1}), "profile")
 }
 
 func TestListRegistryRepositoriesTool(t *testing.T) {
 	t.Parallel()
 	harbor := &fakeHarbor{repos: []registry.RepositoryInfo{{Name: "my-app", FullName: "proj/my-app", ArtifactCount: 3}}}
-	s, gotProfile := newRegistryServer(t, harbor)
+	s := newRegistryServer(t, harbor)
 
 	out := parseSuccess(t, call(t, s.handleListRegistryRepositories, "list_registry_repositories", map[string]any{}))
-	if *gotProfile != "" || out["project"] != "proj" || out["endpoint"] != "vccr.io" {
-		t.Fatalf("listing = %v (profile %q)", out, *gotProfile)
+	if out["project"] != "proj" || out["endpoint"] != "vccr.io" {
+		t.Fatalf("listing = %v", out)
 	}
 	if got := dig(t, out, "repositories", 0, "name"); got != "my-app" {
 		t.Fatalf("repositories[0].name = %v", got)
 	}
-	assertFieldError(t, call(t, s.handleListRegistryRepositories, "list_registry_repositories", map[string]any{"profile": 1}), "profile")
 }
 
 func TestListRegistryTagsTool(t *testing.T) {
@@ -121,7 +115,7 @@ func TestListRegistryTagsTool(t *testing.T) {
 	harbor := &fakeHarbor{artifacts: map[string][]registry.ArtifactInfo{
 		"my-app": {{Digest: "sha256:abc", Tags: []string{"v1"}, Size: 42, PushTime: time.Now()}},
 	}}
-	s, _ := newRegistryServer(t, harbor)
+	s := newRegistryServer(t, harbor)
 
 	assertToolErrorCode(t, call(t, s.handleListRegistryTags, "list_registry_tags", map[string]any{}), "MISSING_REQUIRED_FLAGS")
 	assertFieldError(t, call(t, s.handleListRegistryTags, "list_registry_tags", map[string]any{"repository": "my-app", "limit": "50"}), "limit")
@@ -130,7 +124,7 @@ func TestListRegistryTagsTool(t *testing.T) {
 
 	// A JSON number limit is accepted (its effect, the metadata cap on the
 	// registry fallback, is covered in cmd/registry's Session tests).
-	parseSuccess(t, call(t, s.handleListRegistryTags, "list_registry_tags", map[string]any{"repository": "my-app", "limit": float64(10), "profile": "staging"}))
+	parseSuccess(t, call(t, s.handleListRegistryTags, "list_registry_tags", map[string]any{"repository": "my-app", "limit": float64(10)}))
 
 	out := parseSuccess(t, call(t, s.handleListRegistryTags, "list_registry_tags", map[string]any{"repository": "my-app"}))
 	if out["pull_base"] != "vccr.io/proj/my-app" || out["metadata_source"] != registry.MetadataSourceHarbor {
@@ -150,12 +144,12 @@ func TestDeleteRegistryImageConfirmGate(t *testing.T) {
 	harbor := &fakeHarbor{artifacts: map[string][]registry.ArtifactInfo{
 		"my-app": {{Digest: "sha256:abc", Tags: []string{"v1", "stable"}}},
 	}}
-	s, _ := newRegistryServer(t, harbor)
+	s := newRegistryServer(t, harbor)
 	opened := false
 	inner := s.registryOpen
-	s.registryOpen = func(profile string) (*registry.Session, error) {
+	s.registryOpen = func() (*registry.Session, error) {
 		opened = true
-		return inner(profile)
+		return inner()
 	}
 
 	assertToolErrorCode(t, call(t, s.handleDeleteRegistryImage, "delete_registry_image", map[string]any{"target": "my-app"}), "CONFIRMATION_REQUIRED")
@@ -182,7 +176,7 @@ func TestDeleteRegistryImageConfirmGate(t *testing.T) {
 func TestRegistryToolsSurfaceNotConfigured(t *testing.T) {
 	t.Parallel()
 	s := NewServer(nil)
-	s.registryOpen = func(string) (*registry.Session, error) {
+	s.registryOpen = func() (*registry.Session, error) {
 		return nil, &cmdutil.AgentError{Code: "registry_not_configured", Message: "Run `verda registry configure` first."}
 	}
 	for name, h := range map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){
@@ -203,7 +197,7 @@ func TestRegistryToolsSurfaceNotConfigured(t *testing.T) {
 func TestRegistryToolsSurfaceSessionErrors(t *testing.T) {
 	t.Parallel()
 	harbor := &fakeHarbor{err: &cmdutil.AgentError{Code: "registry_delete_blocked", Message: "Tag immutability policy blocks this delete."}}
-	s, _ := newRegistryServer(t, harbor)
+	s := newRegistryServer(t, harbor)
 
 	for name, h := range map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){
 		"list_registry_repositories": s.handleListRegistryRepositories,

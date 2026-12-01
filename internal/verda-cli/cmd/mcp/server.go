@@ -126,8 +126,8 @@ them at the web console, which is authoritative for charges.`
 func newServer(getClient clientFunc) *Server {
 	s := &Server{
 		getClient:      getClient,
-		registryOpen:   func(profile string) (*registry.Session, error) { return registry.OpenSession(profile, "") },
-		registryStatus: func(profile string) map[string]any { return registry.Status(profile, "") },
+		registryOpen:   func() (*registry.Session, error) { return registry.OpenSession("", "") },
+		registryStatus: func() map[string]any { return registry.Status("", "") },
 	}
 
 	ver := pkgversion.Get().GitVersion
