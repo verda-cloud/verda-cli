@@ -76,7 +76,7 @@ func (r *setupRun) applyCLIKey(ctx context.Context) error {
 	if k == nil || k.Action == keyActionReuse {
 		return nil
 	}
-	req := &verda.CreateInferenceAPIKeyRequest{Label: k.Label}
+	req := verda.CreateInferenceAPIKeyRequest{Label: k.Label}
 	cmdutil.DebugJSON(r.io.ErrOut, r.f.Debug(), "Create API key:", req)
 	created, err := callAPI(ctx, r.f, "Creating the verda CLI inference key...", func(ctx context.Context) (*verda.CreatedInferenceAPIKey, error) {
 		return r.client.Inference.CreateAPIKey(ctx, req)

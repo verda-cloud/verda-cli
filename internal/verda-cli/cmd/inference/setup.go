@@ -674,7 +674,7 @@ func (r *setupRun) applyAgent(ctx context.Context, p *agentPlan) error {
 	}
 	var created *verda.CreatedInferenceAPIKey
 	if p.keyAction != keyActionReuse {
-		req := &verda.CreateInferenceAPIKeyRequest{Label: p.label}
+		req := verda.CreateInferenceAPIKeyRequest{Label: p.label}
 		cmdutil.DebugJSON(r.io.ErrOut, r.f.Debug(), "Create API key:", req)
 		var err error
 		created, err = callAPI(ctx, r.f, "Creating API key for "+p.def.Name+"...", func(ctx context.Context) (*verda.CreatedInferenceAPIKey, error) {

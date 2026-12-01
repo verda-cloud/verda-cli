@@ -156,7 +156,7 @@ func runKeyCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStr
 			return err
 		}
 	}
-	req := &verda.CreateInferenceAPIKeyRequest{Label: label}
+	req := verda.CreateInferenceAPIKeyRequest{Label: label}
 	if err := req.Validate(); err != nil {
 		return cmdutil.NewValidationError("label", err.Error())
 	}
