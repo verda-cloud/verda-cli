@@ -57,13 +57,19 @@ func newCmdSetup(f cmdutil.Factory, ioStreams cmdutil.IOStreams, envFn func() (*
 	opts := &setupOptions{}
 	cmd := &cobra.Command{
 		Use:   "setup [agent...]",
-		Short: "Connect local coding agents (OpenCode, Kimi Code) to Verda models",
+		Short: "Connect local coding agents (Claude Code, OpenCode, pi, Kimi Code) to Verda models",
 		Long: cmdutil.LongDesc(`
 			Connect coding agents on this machine to Verda Inference in one step.
 			For every chosen agent, setup subscribes the project to the chosen
 			models (standard tier) if needed, creates one API key labeled
 			"verda-cli <agent> (<hostname>)", and adds a "verda" provider to the
-			agent's config.
+			agent's config. The verda CLI profile also gets an inference key
+			(verda_inference_api_key) if it has none yet.
+
+			Without arguments on a terminal, setup is interactive: it lists the
+			agents found on this machine, then the models, then asks once. Naming
+			agents runs setup without any prompt, using --model or else the
+			models of a previous setup or the first available model.
 
 			Setup only adds: it never changes the agent's default model or other
 			providers. A config file that existed before is backed up once to
@@ -71,27 +77,29 @@ func newCmdSetup(f cmdutil.Factory, ioStreams cmdutil.IOStreams, envFn func() (*
 			the verda entries; --rotate replaces the key. Undo with
 			"verda inference remove <agent>".
 
-			Supported agents: opencode (~/.config/opencode/opencode.json[c]) and
-			Kimi Code (kimi, $KIMI_CODE_HOME or ~/.kimi-code/config.toml; run
-			kimi once first). Without arguments on a terminal, setup offers a
-			checklist with installed agents preselected.
+			Supported agents:
+			  claude-code  ~/.verda/agents/claude-code.json + ~/.local/bin/claude-verda
+			  opencode     ~/.config/opencode/opencode.json[c]
+			  pi           ~/.pi/agent/models.json ($PI_CODING_AGENT_DIR)
+			  kimi         $KIMI_CODE_HOME or ~/.kimi-code/config.toml (run kimi once first)
 
 			The endpoint defaults to https://inference.verda.com; override it with
 			--inference-url, VERDA_INFERENCE_BASE_URL, "inference.base-url" in
 			~/.verda/config.yaml, or verda_inference_base_url in the profile.
 		`),
 		Example: cmdutil.Examples(`
-			# Interactive: pick agents and models
+			# Interactive: pick from the agents found on this machine, then models
 			verda inference setup
 
-			# Non-interactive
-			verda inf setup opencode kimi --model <model> --yes
+			# Non-interactive: set up the named agents right away
+			verda inf setup opencode
+			verda inf setup claude-code pi --model <model>
 
 			# Preview without changing anything
-			verda inf setup opencode --model <model> --dry-run
+			verda inf setup opencode --dry-run
 
 			# Replace the agent's key
-			verda inf setup opencode --rotate --yes
+			verda inf setup opencode --rotate
 		`),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := envFn()
@@ -104,11 +112,11 @@ func newCmdSetup(f cmdutil.Factory, ioStreams cmdutil.IOStreams, envFn func() (*
 	}
 	flags := cmd.Flags()
 	flags.StringArrayVar(&opts.Models, "model", nil, "Model code to add (repeatable); defaults to the models of a previous setup")
-	flags.BoolVar(&opts.Yes, "yes", false, "Apply without confirmation (required when not interactive)")
+	flags.BoolVar(&opts.Yes, "yes", false, "Skip the confirmation of interactive setup (and of --rotate in agent mode)")
 	flags.BoolVar(&opts.DryRun, "dry-run", false, "Show what would change without writing files or calling mutating APIs")
 	flags.BoolVar(&opts.Rotate, "rotate", false, "Create a new key, rewrite the configs, then delete the old key")
 	flags.StringVar(&opts.InferenceURL, "inference-url", "", "Inference endpoint base URL (default "+defaultInferenceBaseURL+")")
-	flags.BoolVar(&opts.Experimental, "experimental-agents", false, "Also offer codex and claude-code (need the Global Router)")
+	flags.BoolVar(&opts.Experimental, "experimental-agents", false, "Also offer codex (needs the Global Router)")
 	_ = flags.MarkHidden("experimental-agents")
 	return cmd
 }
@@ -130,6 +138,7 @@ type setupRun struct {
 	subs     []subscriptionChange
 	keyIDs   map[string]bool
 	plans    []*agentPlan
+	cliKey   *cliKeyResult
 	warnings []string
 }
 
@@ -153,6 +162,7 @@ type setupResult struct {
 	Subscriptions []subscriptionChange `json:"subscriptions"`
 	Agents        []agentResult        `json:"agents"`
 	Shell         *shellResult         `json:"shell,omitempty"`
+	CLIKey        *cliKeyResult        `json:"cli_key,omitempty"`
 	Warnings      []string             `json:"warnings,omitempty"`
 }
 
@@ -201,7 +211,7 @@ func (r *setupRun) run(args []string) error {
 	if r.opts.DryRun {
 		return r.output(r.result(true, shell))
 	}
-	if !r.opts.Yes {
+	if !r.opts.Yes && r.interactive {
 		if ok, err := r.confirm(shell); err != nil || !ok {
 			return err
 		}
@@ -217,11 +227,16 @@ func (r *setupRun) resolveInputs(args []string) (ok bool, err error) {
 	if len(r.agents) == 0 && !r.interactive {
 		return false, cmdutil.NewMissingFlagsError([]string{argAgent})
 	}
+	// Naming agents is the decision: no checklist, no model picker, no confirmation.
+	if len(r.agents) > 0 {
+		r.interactive = false
+	}
 	if r.baseURL, err = resolveBaseURL(r.opts.InferenceURL, r.f.Options()); err != nil {
 		return false, err
 	}
-	if !r.opts.Yes && !r.opts.DryRun && !r.interactive {
-		return false, cmdutil.NewConfirmationRequiredError("setup")
+	// --rotate deletes the old key, so agent mode still needs --yes for it.
+	if r.opts.Rotate && !r.opts.Yes && !r.opts.DryRun && r.f.AgentMode() {
+		return false, cmdutil.NewConfirmationRequiredError("setup --rotate")
 	}
 	r.profile = profileName(r.f)
 	if r.state, err = loadState(r.env.statePath()); err != nil {
@@ -276,7 +291,11 @@ func (r *setupRun) plan() (ok bool, err error) {
 	if err := r.resolveSubscriptions(); err != nil {
 		return false, err
 	}
-	return true, r.buildPlans()
+	if err := r.buildPlans(); err != nil {
+		return false, err
+	}
+	r.planCLIKey()
+	return true, nil
 }
 
 func (r *setupRun) agentNamesSelected() []string {
@@ -309,8 +328,10 @@ func (r *setupRun) pickAgents() ([]*agentDef, error) {
 	defs := make([]*agentDef, 0, len(agentDefs))
 	labels := make([]string, 0, len(agentDefs))
 	var defaults []int
+	// Offer only the agents on this machine (or set up before); all of them when none is found.
+	anyFound := slices.ContainsFunc(agentDefs, func(d *agentDef) bool { return r.offerAgent(d) && r.foundAgent(d) })
 	for _, d := range agentDefs {
-		if d.Experimental && !r.opts.Experimental {
+		if !r.offerAgent(d) || anyFound && !r.foundAgent(d) {
 			continue
 		}
 		note := "not found on PATH"
@@ -344,6 +365,12 @@ func (r *setupRun) pickAgents() ([]*agentDef, error) {
 	return out, nil
 }
 
+func (r *setupRun) offerAgent(d *agentDef) bool { return !d.Experimental || r.opts.Experimental }
+
+func (r *setupRun) foundAgent(d *agentDef) bool {
+	return r.env.installed(d.Binary) || r.state.agent(r.profile, d.Name) != nil
+}
+
 func (r *setupRun) checkOwnership() error {
 	for _, d := range r.agents {
 		if owner := r.state.owner(d.Name); owner != "" && owner != r.profile {
@@ -359,6 +386,24 @@ func setupCandidate(m *verda.InferenceModel) bool {
 	return strings.EqualFold(m.Category, "text") &&
 		(m.Status == verda.InferenceModelStatusAvailable || m.Status == verda.InferenceModelStatusBeta) &&
 		slices.Contains(m.ServiceTiers, tierStandard)
+}
+
+// defaultSetupModel: the first available text model, else the first beta one.
+func defaultSetupModel(catalog []verda.InferenceModel) *verda.InferenceModel {
+	var beta *verda.InferenceModel
+	for i := range catalog {
+		m := &catalog[i]
+		if !setupCandidate(m) || !m.AcceptNewSubscriptions {
+			continue
+		}
+		if m.Status == verda.InferenceModelStatusAvailable {
+			return m
+		}
+		if beta == nil {
+			beta = m
+		}
+	}
+	return beta
 }
 
 func (r *setupRun) previousModels() []string {
@@ -388,7 +433,11 @@ func (r *setupRun) resolveModels() error {
 		return r.pickModels(catalog)
 	default:
 		if wanted = r.previousModels(); len(wanted) == 0 {
-			return cmdutil.NewMissingFlagsError([]string{argModel})
+			m := defaultSetupModel(catalog)
+			if m == nil {
+				return errors.New("no text models are available for coding agents")
+			}
+			wanted = []string{m.Code}
 		}
 	}
 	for _, w := range wanted {
@@ -603,6 +652,9 @@ func (r *setupRun) apply(shell *shellResult, rc *fileChange) error {
 		if err := r.applyAgent(ctx, p); err != nil {
 			return fmt.Errorf("%s: %w", p.def.Name, err)
 		}
+	}
+	if err := r.applyCLIKey(ctx); err != nil {
+		return err
 	}
 	if shell != nil {
 		if err := applyRC(r.state, rc, shell.Aliases); err != nil {

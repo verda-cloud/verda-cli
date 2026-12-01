@@ -34,6 +34,7 @@ import (
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
+	clioptions "github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
 
 // fakeAPI is an in-memory inference API; it never reaches a real endpoint.
@@ -241,6 +242,8 @@ type runOpts struct {
 	format   string
 	agent    bool
 	prompter *tuitest.Prompter
+	// credentials is the profile file setup stores the CLI inference key in; empty skips that step.
+	credentials string
 }
 
 func runInference(t *testing.T, api *fakeAPI, h *testHost, o runOpts, args ...string) (stdout, stderr string, err error) {
@@ -253,6 +256,11 @@ func runInference(t *testing.T, api *fakeAPI, h *testHost, o runOpts, args ...st
 	}
 	if o.prompter != nil {
 		f.PrompterOverride = o.prompter
+	}
+	if o.credentials != "" {
+		opts := f.Options()
+		opts.AuthOptions = &clioptions.AuthOptions{CredentialsFile: o.credentials, Profile: "default"}
+		f.OptionsOverride = opts
 	}
 	root := &cobra.Command{Use: "verda", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(newCmdInference(f, ioStreams, func() (*hostEnv, error) { return h.env, nil }))

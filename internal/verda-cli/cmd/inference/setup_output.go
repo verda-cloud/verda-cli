@@ -27,7 +27,7 @@ import (
 func (r *setupRun) result(dryRun bool, shell *shellResult) *setupResult {
 	res := &setupResult{
 		DryRun: dryRun, Profile: r.profile, BaseURL: r.baseURL, Models: modelCodes(r.models),
-		Subscriptions: r.subs, Agents: []agentResult{}, Shell: shell, Warnings: r.warnings,
+		Subscriptions: r.subs, Agents: []agentResult{}, Shell: shell, CLIKey: r.cliKey, Warnings: r.warnings,
 	}
 	for _, p := range r.plans {
 		ar := agentResult{
@@ -86,6 +86,10 @@ func (r *setupRun) output(res *setupResult) error {
 			_, _ = fmt.Fprintf(r.io.Out, "    start: %s\n", s)
 		}
 	}
+	if k := res.CLIKey; k != nil && k.Action != keyActionReuse {
+		_, _ = fmt.Fprintf(r.io.Out, "%s verda CLI has an inference key (%q) in %s [%s]\n",
+			ok.Render("✓"), k.Label, r.env.tildePath(k.File), res.Profile)
+	}
 	printShell(r.io.Out, r.env, res.Shell)
 	return nil
 }
@@ -131,6 +135,9 @@ func printSetupPlan(w io.Writer, env *hostEnv, res *setupResult) {
 			}
 			_, _ = fmt.Fprintln(w, line)
 		}
+	}
+	if res.CLIKey != nil {
+		_, _ = fmt.Fprintf(w, "  verda CLI:\n    %s\n", cliKeyPlanLine(env, res.Profile, res.CLIKey))
 	}
 	if s := res.Shell; s != nil && s.Action != actionUnchanged {
 		target := "print the aliases"
