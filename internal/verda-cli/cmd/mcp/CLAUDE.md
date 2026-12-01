@@ -39,7 +39,7 @@
 
 ### Registry (vccr.io): import, never mirror
 - `tools_registry.go` runs on `registry.Session` (`cmd/registry/api.go`): `OpenSession` is the RunE pre-flight (profile → credentials file → `checkExpiry` → project id), `ListRepositories` / `ListTags` / `Delete` reuse the CLI's Harbor client, ref normalization (`resolveDeleteTarget`), error translation and `DeleteResult` constructors. New registry behavior goes into the Session, not the handler
-- The registry tools never call `verdaClient()`: the registry credentials file is the auth. `Server.registryOpen` / `Server.registryStatus` are plain func fields set in `newServer` (read-only after construction, so no `clientOnce`); tests replace them with `registry.NewSessionWith(creds, fakeLister, nil)`
+- The registry tools never call `verdaClient()`: the registry credentials file is the auth. `Server.registryOpen` / `Server.registryStatus` are plain func fields set in `newServer` (read-only after construction, so no `clientOnce`); tests replace them with `registry.NewSessionWith(creds, fakeHarbor, nil)`; `fakeHarbor.err` drives the passthrough test (`TestRegistryToolsSurfaceSessionErrors`). The `Registry` in that session is nil, so a fake must not return `registry_access_denied` from `ListArtifacts`: that sends `ListTags` into the v2 fallback and nil-derefs. Fallback semantics are tested in `cmd/registry/api_test.go`, not here
 - Registry errors are pre-translated `*cmdutil.AgentError`s with `registry_*` codes; `toolErrorResult` passes them through unchanged (`ClassifyError` step 1), so agents see `registry_not_configured`, `registry_credential_expired`, `registry_access_denied`, `registry_delete_blocked`, … exactly as `--agent` does
 - `list_registry_tags` prefers Harbor artifacts (one call, push times) and falls back to v2 tags + HEAD only on `registry_access_denied` — the same fork interactive `ls` takes; the fallback honors `limit` (default 50, like `tags --limit`) and reports `metadata_source` / `metadata_capped` so the agent knows what is missing
 - No `push` / `copy` tools: data-plane transfers run on `cmd.Context()` in the CLI precisely because they outlive `--timeout`; over MCP there is no progress channel and no cancellation beyond the request. Revisit only with an accepted/background design
@@ -53,7 +53,7 @@
 
 ## Gotchas
 - `Server.getClient` closure in `mcp.go` mutates shared `Options` (`opts.Complete()`); the Once also serializes that
-- `NewServer(nil)` is used by tests for registration-only checks — handlers would nil-deref on use; always pass a real client when testing handlers (`tools_test.go` shows the `mockapi` pattern)
+- `NewServer(nil)` is used by tests for registration-only checks — handlers would nil-deref on use; always pass a real client when testing handlers (`tools_test.go` shows the `mockapi` pattern). The registry handlers are the one exception: they never touch the client, so `newRegistryServer` builds on `NewServer(nil)` and swaps only the registry seams
 - `create_vm`'s `wait` default is `true` (local `pollInstance`, 3s interval); `vm_action`'s `wait` default is `false`
 - `add_ssh_key` is additive (not destructive/billing) — intentionally NOT gated
 - No MCP tools exist for startup-script mutations or for `verda registry push` / `copy` / `configure` (see "Registry" above); if added, they need the same gate treatment

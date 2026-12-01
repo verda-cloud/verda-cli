@@ -124,5 +124,5 @@ mcp-go does not validate arguments against the declared schema. All handlers typ
 - `tools_container_scale.go` — `scale_container` on the cobra-free `cmd/serverless/scaling` package
 - `tools_container_env.go` — env get/set/unset keyed on the inner container via `serverless.ContainerNameOf`
 - `tools_batchjob.go` — batch-job list/describe/create/action
-- `tools_registry.go` — container registry (vccr.io) status/ls/tags/delete on `registry.Session` (`cmd/registry/api.go`); `Server.registryOpen` / `registryStatus` are the test seams
+- `tools_registry.go` — container registry (vccr.io) status/ls/tags/delete on `registry.Session` (`cmd/registry/api.go`); `Server.registryOpen` / `registryStatus` are the test seams. `tools_registry_test.go` runs on a fake `RepositoryLister` through `registry.NewSessionWith`, not on `mockapi`: these tools never touch the API client
 - `server_test.go` — strict helper + envelope tests; `lazy_init_test.go` — concurrent-init race repro (`-race`); `tools_test.go` and `tools_*_test.go` — handler tests against `tests/contract/mockapi`

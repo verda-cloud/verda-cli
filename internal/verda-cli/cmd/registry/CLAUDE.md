@@ -85,6 +85,7 @@ All `github.com/google/go-containerregistry` imports live in a narrow set of fil
 - `runPickerFn` (`push.go`) -- swap the interactive picker driver; production is `runPickerTUI`.
 - `isTerminalFn` (`push_view.go`) -- swap TTY detection; production is `isTerminalFD`.
 - `daemonImageFunc` (`source.go`) -- swap ggcr's `daemon.Image` so tests don't need a docker socket.
+- `NewSessionWith(creds, lister, reg)` (`api.go`) -- the only *exported* seam: out-of-package consumers (`cmd/mcp`) build a `Session` around their own `RepositoryLister` / `Registry` fakes instead of reaching the builders above. In-package tests use it too (`api_test.go`).
 
 ### Docker is Optional (NOT a Dependency)
 
@@ -267,7 +268,7 @@ Harbor returns HTTP 412 when a project policy — **Tag Immutability** or **Tag 
 
 ### Structured output (agent mode)
 
-`deleteResult` shape keyed on `Action`:
+`DeleteResult` (exported; `cmd/mcp` returns it verbatim) shape keyed on `Action`:
 
 - `delete_repository`: `repository`, `deleted_artifacts` (best-effort count from pre-delete `ListArtifacts`), `status=completed`.
 - `delete_artifact`: `repository`, `reference`, `digest` + `removed_tags` (best-effort from pre-delete `ListArtifacts`), `status=completed`.
@@ -278,4 +279,18 @@ Pre-delete `ListArtifacts` failures degrade gracefully — the delete proceeds, 
 
 - `TestHarbor_Delete{Repository,Artifact}_*` in `harbor_test.go` — URL encoding, happy paths, 404/401/412.
 - `TestDelete_*` in `delete_test.go` — positional shapes (repo / tag / digest), cross-project rejection, non-TTY no-target rejection, agent mode (`CONFIRMATION_REQUIRED`, JSON envelope), interactive flow (menu, confirm decline keeps state, image batch, Ctrl+A-equivalent select-all, empty repos).
+- `TestSession_Delete*` in `api_test.go` — the same delete core through `Session.Delete` (see "Session API" below).
 - `fakeLister` (in `testhelpers_test.go`) records `deletedRepos` + `deletedArtifacts` so tests can assert without setting up an httptest server.
+
+## Session API (`api.go`, consumed by `cmd/mcp`)
+
+`Session` is the non-interactive core of `show` / `ls` / `tags` / `delete` with cobra, prompts and rendering stripped off. Rules that are easy to break from the MCP side:
+
+- **`OpenSession` is the RunE pre-flight in order**: credentials file (`registry_not_configured`) → `checkExpiry` (`registry_credential_expired`) → project id (`errNoProjectID`, shared with `ls` / `delete`). `Status` never fails and never includes the secret — it is `statusPayload`, the same map `show -o json` prints.
+- **Invalid and cross-project references are refused before any Harbor call** (`resolveRepository` for listings, `resolveDeleteTarget` for deletes, both `registry_invalid_reference`). Tests assert the fake lister saw nothing.
+- **`ListTags` forks exactly like interactive `ls`**: Harbor artifacts first; only `registry_access_denied` falls back to v2 `Tags` + `Head` (`tagListingViaRegistry`); any other Harbor failure surfaces. `metadataCap <= 0` means unlimited, `MetadataCapped = cap < len(tags)`. Fallback errors go through `translateErrorWithExpiry` too: unknown repo → `registry_repo_not_found`, a tag deleted between the list and its HEAD → `registry_tag_not_found`.
+- **`Delete` performs the delete unconditionally** — the caller owns confirmation (MCP `confirm` gate, CLI `--yes`). The pre-delete `lookupArtifact` is best-effort enrichment only: a failed lookup or a reference Harbor's listing does not know still goes to Harbor (it is the authority); the result then carries no `digest` / `removed_tags`.
+- **Errors after open still carry expiry**: a 401 on a credential that expired mid-session reports `registry_credential_expired`, not `registry_auth_failed` — `checkExpiry` only covers open time.
+- **No ggcr import** in `api.go`: the fallback delegates to `fetchTagRows` (`tags.go`). Keep it that way; `api_test.go` may import ggcr (it drives the in-process test registry).
+
+Test coverage: `TestOpenSession_PreFlight`, `TestStatus_NeverFailsAndNeverLeaksSecret`, `TestSession_ListRepositories*`, `TestSession_ListTags_*` (Harbor path, registry fallback capped / uncapped / unknown repo via `newTestRegistry`, HEAD failure via `tagsOnlyRegistry`), `TestSession_Delete*` — all in `api_test.go`. The MCP side (`cmd/mcp/tools_registry_test.go`) only tests plumbing: gate, argument typing, `registry_*` passthrough.
