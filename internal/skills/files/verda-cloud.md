@@ -120,7 +120,7 @@ Anthropic-compatible `https://inference.verda.com`; requests send
 | Subscribe / unsubscribe | `inf subscriptions enable <code> [--tier standard] -o json` / `inf subscriptions disable <code> --yes -o json` |
 | Usage / tokens | `verda --agent inf usage [--from YYYY-MM-DD --to YYYY-MM-DD --key <id>] -o json` |
 | Rate limits | `verda --agent inf limits [--all-tiers] -o json` |
-| List keys (masked) | `verda --agent auth keys -o json` (`--type inference`, the default) |
+| List keys (masked) | `verda --agent auth keys -o json` |
 | Connect coding agents to Verda | `verda --agent inf setup <agent...> [--model <code>] -o json` — agents `claude-code`, `opencode`, `pi`, `kimi`; `--dry-run` first; without `--model` it reuses earlier models or takes the first available one; `AGENT_NOT_READY` for kimi → user must run `kimi` once or `kimi migrate` |
 | Disconnect | `verda --agent inf remove <agent> --yes -o json` |
 

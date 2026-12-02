@@ -42,7 +42,7 @@ Each command directory has its own `CLAUDE.md` (domain knowledge) and `README.md
 |-----------|------|-------------|
 | `cmd/vm/` | CLAUDE.md, README.md | VM create/list/describe/action, wizard, templates |
 | `cmd/template/` | CLAUDE.md, README.md | Template create/edit/list/show/delete |
-| `cmd/auth/` | CLAUDE.md, README.md | Login, use, show credentials; `auth keys` (API keys, `--type inference|sandbox`) |
+| `cmd/auth/` | CLAUDE.md, README.md | Login, use, show credentials; `auth keys` (inference API keys) |
 | `cmd/volume/` | CLAUDE.md, README.md | Volume lifecycle, trash, actions |
 | `cmd/sshkey/` | CLAUDE.md, README.md | SSH key management |
 | `cmd/startupscript/` | CLAUDE.md, README.md | Startup script management |

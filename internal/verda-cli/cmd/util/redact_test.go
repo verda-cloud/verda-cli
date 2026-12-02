@@ -235,14 +235,6 @@ func TestRedactSensitiveBody_InferenceAPIKey(t *testing.T) {
 	}
 }
 
-func TestRedactSensitiveBody_SandboxKeyPrefix(t *testing.T) {
-	t.Parallel()
-	got := redactSensitiveBody("application/json", `{"note":"use e2b_fake-sandbox-fixture-SECRET here"}`) // gitleaks:allow
-	if strings.Contains(got, "SECRET") || !strings.Contains(got, "e2b_<redacted>") {
-		t.Errorf("e2b_ key leaked: %s", got)
-	}
-}
-
 // Production issues dc_ keys and masks them as dc_7786...14a3.
 func TestRedactSensitiveBody_ProductionInferenceKeyPrefix(t *testing.T) {
 	t.Parallel()
