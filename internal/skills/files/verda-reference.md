@@ -36,7 +36,7 @@ All commands: `--agent -o json` (except `verda ssh` and `verda auth show`).
 | "login", "authenticate", "credentials" | `auth login` (user runs manually) |
 | "LLM models", "inference models", "which models can I call" | `inference models` |
 | "subscribe to a model" | `inference subscriptions enable <code>` |
-| "inference API key", "dcs_ key" | `inference keys` / `inference keys create --label <l>` |
+| "inference API key", "dc_ key" | `inference keys` / `inference keys create --label <l>` |
 | "token usage", "inference usage" | `inference usage` |
 | "rate limits", "RPM", "TPM" | `inference limits` |
 | "use Verda models in Claude Code / opencode / pi / kimi", "connect my coding agent" | `inference setup <agent...> [--model <code>]` |

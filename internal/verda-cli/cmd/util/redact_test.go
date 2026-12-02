@@ -217,6 +217,43 @@ func TestRedactSensitiveBody_ContentTypeDispatch(t *testing.T) {
 	})
 }
 
+func TestRedactSensitiveBody_InferenceAPIKey(t *testing.T) {
+	t.Parallel()
+
+	created := `{"id":"k1","label":"ci","masked_key":"dcs_ab…yz","created_at":"2026-11-23T10:00:00Z","key":"dcs_fake-fixture-SECRET"}` // gitleaks:allow
+	got := redactSensitiveBody("application/json", created)
+	if strings.Contains(got, "SECRET") {
+		t.Errorf("create response leaked the plaintext key: %s", got)
+	}
+	if !strings.Contains(got, `"masked_key":"dcs_ab…yz"`) {
+		t.Errorf("masked key should stay readable: %s", got)
+	}
+
+	other := `{"note":"use dcs_fake-fixture-SECRET here"}` // gitleaks:allow
+	if got := redactSensitiveBody("application/json", other); strings.Contains(got, "SECRET") {
+		t.Errorf("dcs_ value under an unknown field leaked: %s", got)
+	}
+}
+
+// Production issues dc_ keys and masks them as dc_7786...14a3.
+func TestRedactSensitiveBody_ProductionInferenceKeyPrefix(t *testing.T) {
+	t.Parallel()
+
+	in := `{"note":"use dc_fake-production-fixture-SECRET here","masked_key":"dc_7786...14a3","region":"dc_eu"}` // gitleaks:allow
+	got := redactSensitiveBody("application/json", in)
+	if strings.Contains(got, "SECRET") || !strings.Contains(got, "dc_<redacted>") {
+		t.Errorf("dc_ key under an unknown field leaked: %s", got)
+	}
+	for _, keep := range []string{`"masked_key":"dc_7786...14a3"`, `"region":"dc_eu"`} {
+		if !strings.Contains(got, keep) {
+			t.Errorf("%s should stay readable: %s", keep, got)
+		}
+	}
+	if got := redactSensitiveBody("application/json", `{"id":"x_dc_fake-production-fixture-SECRET"}`); !strings.Contains(got, "SECRET") { // gitleaks:allow
+		t.Errorf("dc_ inside a longer identifier is not a key: %s", got)
+	}
+}
+
 // A real debugTransport round trip: a /kubeconfigs body never reaches the
 // debug log, and the caller still gets it.
 func TestDebugTransport_KubeconfigBodies(t *testing.T) {
@@ -244,23 +281,5 @@ func TestDebugTransport_KubeconfigBodies(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "MARKER-KEY") || strings.Count(out.String(), "<omitted: kubeconfig endpoint>") != 2 {
 		t.Errorf("debug output:\n%s", out.String())
-	}
-}
-
-func TestRedactSensitiveBody_InferenceAPIKey(t *testing.T) {
-	t.Parallel()
-
-	created := `{"id":"k1","label":"ci","masked_key":"dcs_ab…yz","created_at":"2026-11-23T10:00:00Z","key":"dcs_fake-fixture-SECRET"}` // gitleaks:allow
-	got := redactSensitiveBody("application/json", created)
-	if strings.Contains(got, "SECRET") {
-		t.Errorf("create response leaked the plaintext key: %s", got)
-	}
-	if !strings.Contains(got, `"masked_key":"dcs_ab…yz"`) {
-		t.Errorf("masked key should stay readable: %s", got)
-	}
-
-	other := `{"note":"use dcs_fake-fixture-SECRET here"}` // gitleaks:allow
-	if got := redactSensitiveBody("application/json", other); strings.Contains(got, "SECRET") {
-		t.Errorf("dcs_ value under an unknown field leaked: %s", got)
 	}
 }

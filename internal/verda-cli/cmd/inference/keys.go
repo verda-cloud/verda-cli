@@ -36,7 +36,7 @@ func newCmdKeys(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 		Aliases: []string{"key", "api-keys"},
 		Short:   "List and manage inference API keys",
 		Long: cmdutil.LongDesc(`
-			Inference API keys (dcs_…) authenticate inference requests with
+			Inference API keys (dc_…) authenticate inference requests with
 			"Authorization: Bearer <key>". Without a subcommand, lists the keys
 			(masked).
 		`),
