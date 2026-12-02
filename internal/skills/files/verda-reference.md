@@ -197,8 +197,8 @@ Rules:
 | `verda inference subscriptions status -o json` | — | `status` (active/suspended), `suspend_reason`, `public_comment`, `has_minimum_balance` |
 | `verda inference subscriptions enable <code> -o json` | `--tier` (standard, flex, batch, fast; default standard) | subscription |
 | `verda inference subscriptions disable <code> --yes -o json` | `--tier`, **`--yes`** | `model`, `tier`, `action`, `status` |
-| `verda auth keys -o json` | `--type` (`inference` default; `sandbox` not available yet) | `[]`: `id`, `type`, `label`, `masked_key`, `created_at` |
-| `verda auth keys create --label <l> -o json` | **`--label`**, `--type` | `id`, `type`, `label`, `masked_key`, `created_at`, `key` (plaintext, returned once) |
+| `verda auth keys -o json` | — | `[]`: `id`, `label`, `masked_key`, `created_at` |
+| `verda auth keys create --label <l> -o json` | **`--label`** | `id`, `label`, `masked_key`, `created_at`, `key` (plaintext, returned once) |
 | `verda auth keys delete <id> --yes -o json` | **`--yes`** | `id`, `action`, `status` |
 | `verda inference usage -o json` | `--from`, `--to` (YYYY-MM-DD or RFC 3339), `--key <id>` | `rows[]` (`day`, `model`, `requests`, `input_tokens`, `cache_read_tokens`, `output_tokens`), `totals`, `range` |
 | `verda inference limits -o json` | `--all-tiers` | `tier`, `rate_limits[]` (`model_code`, `service_tier`, `rpm`, `tpm`, `max_enqueued_tokens`); `--all-tiers` returns a list |

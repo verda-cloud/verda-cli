@@ -4,7 +4,7 @@
 - Parent: `verda inference` (alias `inf`); see README.md for the command table.
 - SDK: `client.Inference` (verdacloud-sdk-go). Every route except `ListTiers` returns 404 while inference is not enabled for the project.
 - `models get` / `subscriptions enable|disable` take the model **code**; requests to the API use `endpoint_model`.
-- API keys are `verda auth keys` (`NewCmdKeys` in `keys.go`, mounted under `auth` in `cmd/cmd.go`); there is no `inference keys`. `--type` is `inference` (default) or `sandbox`; sandbox is a validation error until the API/SDK pass a key type through. JSON rows carry `type`.
+- API keys are `verda auth keys` (`NewCmdKeys` in `keys.go`, mounted under `auth` in `cmd/cmd.go`); there is no `inference keys`.
 
 ## Setup / remove invariants
 - **Add, never replace.** Only `verda`-named entries are written: `provider(s).verda` (opencode), `providers.verda` (pi), `[providers.verda]` + `[models."verda/*"]` (kimi), `[model_providers.verda]` (codex). Claude Code gets files of our own (`~/.verda/agents/claude-code.json`, `~/.local/bin/claude-verda`); `~/.claude` is never touched. Never touch `model`/`default_model` or other providers.
