@@ -161,7 +161,7 @@ func TestPrintContainerTable(t *testing.T) {
 			Name:            "worker",
 			EndpointBaseURL: "https://worker.run.verda.local",
 			IsSpot:          true,
-			Compute:         &verda.ContainerCompute{Name: "CPUNode", Size: 4},
+			Compute:         &verda.ContainerCompute{Name: "CPU Node", Size: 4},
 			CreatedAt:       time.Date(2026, 2, 20, 8, 0, 0, 0, time.UTC),
 		},
 	}
@@ -193,6 +193,9 @@ func TestPrintContainerTable(t *testing.T) {
 	}
 	if !strings.Contains(out, "error") {
 		t.Errorf("expected error status, got:\n%s", out)
+	}
+	if !strings.Contains(out, "4x CPU Node") {
+		t.Errorf("expected compute name with spaces intact, got:\n%s", out)
 	}
 }
 

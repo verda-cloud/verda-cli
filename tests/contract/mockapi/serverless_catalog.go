@@ -27,7 +27,7 @@ import (
 const (
 	ComputeH100       = "H100"
 	ComputeRTX4500Ada = "RTX4500Ada"
-	ComputeCPU        = "CPUNode"
+	ComputeCPU        = "CPU Node"
 )
 
 func defaultComputeResources() []verda.ComputeResource {
