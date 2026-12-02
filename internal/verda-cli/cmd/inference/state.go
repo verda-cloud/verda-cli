@@ -17,6 +17,7 @@ package inference
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"time"
 
@@ -49,6 +50,13 @@ type agentRecord struct {
 	BaseURL   string       `yaml:"base_url"`
 	Files     []fileRecord `yaml:"files"`
 	UpdatedAt time.Time    `yaml:"updated_at"`
+}
+
+// sameAs compares everything but UpdatedAt.
+func (r *agentRecord) sameAs(o *agentRecord) bool {
+	a, b := *r, *o
+	a.UpdatedAt, b.UpdatedAt = time.Time{}, time.Time{}
+	return reflect.DeepEqual(a, b)
 }
 
 type fileRecord struct {

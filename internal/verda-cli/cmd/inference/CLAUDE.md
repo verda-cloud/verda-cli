@@ -20,6 +20,7 @@
 ## Gotchas
 - `--base-url` is the global API flag; the inference endpoint flag is `--inference-url`.
 - Non-interactive `remove` needs `--yes` (or `--dry-run`); named `setup` needs neither.
+- Claude Code does not know Verda model ids: without `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (from `context_length`) it assumes a 1M window and warns on every start; `CLAUDE_CODE_MAX_OUTPUT_TOKENS` comes from `max_output_length`. Both are read from the `--settings` env block (verified with Claude Code 2.1.334).
 - pi runs `"apiKey": "!cat <path>"` through the user's shell per request; the path comes from `shellPath`, so it is `"$HOME/…"`-quoted.
 - Kimi Code (not the archived Kimi CLI with `~/.kimi`): config is `$KIMI_CODE_HOME/config.toml` else `~/.kimi-code/config.toml`; provider `type = "openai"` (Chat Completions). Setup never creates the Kimi Code home — doing so before its first launch skips the `~/.kimi` migration prompt — so a missing home skips kimi interactively and is `AGENT_NOT_READY` otherwise (`agentDef.ready`).
 - Kimi requires `max_context_size`; when the API has no `context_length`, 131072 is used and a warning is printed. `max_output_size` is written only when the API has `max_output_length`.

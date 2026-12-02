@@ -19,6 +19,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -60,6 +61,13 @@ func writeClaudeCode(c *agentContext) ([]fileChange, error) {
 		"CLAUDE_CODE_SUBAGENT_MODEL":             model,
 		"CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
 	}}
+	// Claude Code does not know Verda model ids; without these it assumes a 1M window and warns on every start.
+	if m := c.primaryModel(); m.ContextLength != nil {
+		s.Env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = strconv.FormatInt(*m.ContextLength, 10)
+	}
+	if m := c.primaryModel(); m.MaxOutputLength != nil {
+		s.Env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = strconv.FormatInt(*m.MaxOutputLength, 10)
+	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return nil, err
