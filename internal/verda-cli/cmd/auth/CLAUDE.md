@@ -2,7 +2,7 @@
 
 ## Quick Reference
 - Parent: `verda auth`
-- Subcommands: `login`, `use PROFILE`, `show`
+- Subcommands: `login`, `use PROFILE`, `show`, `keys` (API keys; code in `cmd/inference/keys.go`, mounted by `newAuthCmd` in `cmd/cmd.go`)
 - Files:
   - `auth.go` -- Parent command; registers subcommands
   - `login.go` -- Save credentials to INI file; interactive or flag-driven

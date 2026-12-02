@@ -7,6 +7,12 @@
 | `verda auth login` | Save API credentials for a profile | `--profile`, `--base-url`, `--client-id`, `--client-secret`, `--credentials-file` |
 | `verda auth use PROFILE` | Switch the active auth profile | `--credentials-file` |
 | `verda auth show` | Show the resolved auth profile | (none) |
+| `verda auth keys` / `keys list` | Inference API keys (masked) | (none) |
+| `verda auth keys create` | New `dc_` key, plaintext printed once (`key` in JSON) | `--label` |
+| `verda auth keys delete [<id>]` | Delete a key by id | `--yes` |
+
+`auth keys` is implemented in `cmd/inference/keys.go` (inference setup shares its
+listing) and attached to `auth` in `cmd/cmd.go`.
 
 ## Usage Examples
 

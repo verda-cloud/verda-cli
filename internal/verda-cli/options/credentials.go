@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"gopkg.in/ini.v1"
@@ -28,6 +29,11 @@ type SharedCredentials struct {
 	ClientID     string
 	ClientSecret string
 	BearerToken  string
+	// InferenceBaseURL (verda_inference_base_url) points `verda inference setup` at a non-production endpoint.
+	InferenceBaseURL string
+	// InferenceAPIKey (verda_inference_api_key) authenticates calls to the inference API; its id is kept to detect deletion.
+	InferenceAPIKey   string
+	InferenceAPIKeyID string
 }
 
 // DefaultCredentialsFilePath returns the default shared credentials path.
@@ -89,6 +95,10 @@ func loadSharedCredentials(path, profile string) (*SharedCredentials, error) {
 		BaseURL:      strings.TrimSpace(section.Key("verda_base_url").String()),
 		ClientID:     strings.TrimSpace(section.Key("verda_client_id").String()),
 		ClientSecret: strings.TrimSpace(section.Key("verda_client_secret").String()),
+
+		InferenceBaseURL:  strings.TrimSpace(section.Key("verda_inference_base_url").String()),
+		InferenceAPIKey:   strings.TrimSpace(section.Key("verda_inference_api_key").String()),
+		InferenceAPIKeyID: strings.TrimSpace(section.Key("verda_inference_api_key_id").String()),
 	}
 
 	switch {
@@ -118,4 +128,33 @@ func profileNotFoundError(cfg *ini.File, profile, path string) error {
 		msg += "\n  no profiles found — run 'verda auth login' to set up credentials"
 	}
 	return fmt.Errorf("%s", msg)
+}
+
+// WriteInferenceKeyToProfile stores the inference API key in [profile],
+// keeping every other key and section; the file is 0600 on Unix.
+func WriteInferenceKeyToProfile(path, profile, key, keyID string) error {
+	cfg := ini.Empty()
+	if _, err := os.Stat(path); err == nil {
+		if cfg, err = ini.Load(path); err != nil {
+			return err
+		}
+	}
+	section, err := cfg.GetSection(profile)
+	if err != nil {
+		if section, err = cfg.NewSection(profile); err != nil {
+			return err
+		}
+	}
+	section.Key("verda_inference_api_key").SetValue(key)
+	section.Key("verda_inference_api_key_id").SetValue(keyID)
+	if _, err := EnsureVerdaDir(); err != nil {
+		return err
+	}
+	if err := cfg.SaveTo(path); err != nil {
+		return err
+	}
+	if runtime.GOOS != windowsOS {
+		_ = os.Chmod(path, 0o600)
+	}
+	return nil
 }
