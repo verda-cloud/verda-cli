@@ -20,6 +20,8 @@ import (
 	"testing"
 
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
+
+	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 )
 
 func TestModelsListOutputs(t *testing.T) {
@@ -68,7 +70,7 @@ func TestModelGet(t *testing.T) {
 func TestKeysCreateListDelete(t *testing.T) {
 	t.Parallel()
 	api, h := newFakeAPI(), newTestHost(t)
-	out, stderr, err := runInference(t, api, h, runOpts{}, "keys", "create", "--label", "my-app")
+	out, stderr, err := runInference(t, api, h, runOpts{}, "auth", "keys", "create", "--label", "my-app")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +78,7 @@ func TestKeysCreateListDelete(t *testing.T) {
 		t.Errorf("table create: stdout %q stderr %q", out, stderr)
 	}
 
-	out, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "keys", "create", "--label", "ci")
+	out, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "auth", "keys", "create", "--label", "ci")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,24 +87,70 @@ func TestKeysCreateListDelete(t *testing.T) {
 		t.Fatalf("json create: %v %+v", err, created)
 	}
 
-	out, _, err = runInference(t, api, h, runOpts{}, "keys")
+	out, _, err = runInference(t, api, h, runOpts{}, "auth", "keys")
 	if err != nil || !strings.Contains(out, "my-app") || strings.Contains(out, "dcs_plaintext") {
 		t.Errorf("list: %v\n%s", err, out)
 	}
 
-	_, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "keys", "delete", "key-1")
+	_, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "auth", "keys", "delete", "key-1")
 	if errCode(err) != "CONFIRMATION_REQUIRED" {
 		t.Errorf("delete without --yes in agent mode: %v", err)
 	}
-	if _, _, err := runInference(t, api, h, runOpts{agent: true, format: "json"}, "keys", "delete", "key-1", "--yes"); err != nil {
+	if _, _, err := runInference(t, api, h, runOpts{agent: true, format: "json"}, "auth", "keys", "delete", "key-1", "--yes"); err != nil {
 		t.Fatal(err)
 	}
 	if api.keyCount() != 1 {
 		t.Errorf("keys left = %d", api.keyCount())
 	}
-	_, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "keys", "create")
+	_, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "auth", "keys", "create")
 	if errCode(err) != "MISSING_REQUIRED_FLAGS" {
 		t.Errorf("create without label: %v", err)
+	}
+}
+
+func TestKeysTypeColumnAndJSON(t *testing.T) {
+	t.Parallel()
+	api, h := newFakeAPI(), newTestHost(t)
+	if _, _, err := runInference(t, api, h, runOpts{agent: true, format: "json"}, "auth", "keys", "create", "--label", "ci"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := runInference(t, api, h, runOpts{}, "auth", "keys", "list", "--type", "inference")
+	if err != nil || !strings.Contains(out, "TYPE") || !strings.Contains(out, "inference") {
+		t.Errorf("table: %v\n%s", err, out)
+	}
+	out, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "auth", "keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []keyView
+	if err := json.Unmarshal([]byte(out), &keys); err != nil || len(keys) != 1 || keys[0].Type != keyTypeInference {
+		t.Errorf("json list: %v %+v", err, keys)
+	}
+}
+
+func TestKeysTypeValidation(t *testing.T) {
+	t.Parallel()
+	cases := [][]string{
+		{"auth", "keys", "--type", "sandbox"},
+		{"auth", "keys", "list", "--type", "sandbox"},
+		{"auth", "keys", "create", "--type", "sandbox", "--label", "x"},
+		{"auth", "keys", "--type", "nope"},
+	}
+	for _, args := range cases {
+		api, h := newFakeAPI(), newTestHost(t)
+		_, _, err := runInference(t, api, h, runOpts{agent: true, format: "json"}, args...)
+		if errCode(err) != "VALIDATION_ERROR" {
+			t.Errorf("%v: err = %v, want VALIDATION_ERROR", args, err)
+		}
+		if len(api.created) != 0 {
+			t.Errorf("%v created keys: %v", args, api.created)
+		}
+	}
+	inf := newCmdInference(&cmdutil.TestFactory{}, cmdutil.IOStreams{}, func() (*hostEnv, error) { return newTestHost(t).env, nil })
+	for _, c := range inf.Commands() {
+		if c.Name() == "keys" {
+			t.Error("`verda inference keys` should be gone; keys live under `verda auth keys`")
+		}
 	}
 }
 

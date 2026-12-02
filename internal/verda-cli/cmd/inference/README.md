@@ -12,9 +12,6 @@ Alias: `verda inf`. Everything is scoped to the project of the active credential
 | `verda inference subscriptions status` | Active / suspended | |
 | `verda inference subscriptions enable [<model>]` | Subscribe | `--tier` (default `standard`) |
 | `verda inference subscriptions disable [<model>]` | Unsubscribe | `--tier`, `--yes` |
-| `verda inference keys` / `keys list` | API keys (masked) | |
-| `verda inference keys create` | New `dc_` key, printed once | `--label` |
-| `verda inference keys delete [<id>]` | Delete a key | `--yes` |
 | `verda inference usage` | Tokens per day and model | `--from`, `--to`, `--key` |
 | `verda inference limits` | Project quota tier and rate limits | `--all-tiers` |
 | `verda inference setup [agent...]` | Connect local coding agents; interactive without arguments, prompt-free with them | `--model` (repeatable), `--dry-run`, `--rotate`, `--yes`, `--inference-url` |
@@ -31,8 +28,8 @@ verda inf setup claude-code pi --model <code> --dry-run
 verda inf setup opencode --rotate
 verda inf remove pi --yes
 
-verda inf keys create --label my-app        # plaintext on stdout, notes on stderr
-verda --agent inf keys create --label ci -o json   # plaintext in "key"
+verda auth keys create --label my-app       # API keys live under `verda auth keys` (code in keys.go)
+verda --agent auth keys create --label ci -o json   # plaintext in "key"
 ```
 
 ## What setup writes

@@ -64,9 +64,9 @@ var sensitiveFormFieldRe = regexp.MustCompile(
 	`\b(client_secret|access_token|refresh_token|id_token|password|token)=[^&]*`)
 
 // inferenceKeyRe catches inference API key plaintexts under any field name.
-// Production issues dc_ keys; dcs_ is the prefix in older docs and local mocks.
+// Production issues dc_ keys; dcs_ is the prefix in older docs and local mocks; sandbox keys are e2b_.
 // Masked keys (dc_7786...14a3) stay readable: the dots end the match early.
-var inferenceKeyRe = regexp.MustCompile(`\b(dcs?_)[A-Za-z0-9_-]{16,}`)
+var inferenceKeyRe = regexp.MustCompile(`\b(dcs?_|e2b_)[A-Za-z0-9_-]{16,}`)
 
 func redactSensitiveJSON(s string) string {
 	s = sensitiveJSONFieldRe.ReplaceAllString(s, `$1$2"<redacted>"`)

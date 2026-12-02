@@ -720,6 +720,6 @@ func (r *setupRun) deleteKey(ctx context.Context, id string) {
 		return struct{}{}, r.client.Inference.DeleteAPIKey(ctx, id)
 	})
 	if err != nil && !isNotFound(err) {
-		r.warn(fmt.Sprintf("could not delete API key %s: %v; delete it with `verda inference keys delete %s`", id, err, id))
+		r.warn(fmt.Sprintf("could not delete API key %s: %v; delete it with `verda auth keys delete %s`", id, err, id))
 	}
 }

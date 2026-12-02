@@ -7,6 +7,13 @@
 | `verda auth login` | Save API credentials for a profile | `--profile`, `--base-url`, `--client-id`, `--client-secret`, `--credentials-file` |
 | `verda auth use PROFILE` | Switch the active auth profile | `--credentials-file` |
 | `verda auth show` | Show the resolved auth profile | (none) |
+| `verda auth keys` / `keys list` | API keys of one type (masked; TYPE column) | `--type` (`inference` default; `sandbox` not available yet) |
+| `verda auth keys create` | New key, plaintext printed once (`key` in JSON) | `--label`, `--type` |
+| `verda auth keys delete [<id>]` | Delete a key of any type by id | `--yes` |
+
+`auth keys` is implemented in `cmd/inference/keys.go` (inference setup shares its
+listing) and attached to `auth` in `cmd/cmd.go`. `--type sandbox` returns a
+validation error until the API and SDK accept a key type.
 
 ## Usage Examples
 

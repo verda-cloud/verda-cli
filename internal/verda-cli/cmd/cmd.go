@@ -150,7 +150,7 @@ func NewRootCommand(ioStreams cmdutil.IOStreams) (*cobra.Command, *clioptions.Op
 		{
 			Message: "Auth Commands:",
 			Commands: []*cobra.Command{
-				auth.NewCmdAuth(f, ioStreams),
+				newAuthCmd(f, ioStreams),
 			},
 		},
 		{
@@ -308,4 +308,11 @@ func depVersion(modulePath string) string {
 		}
 	}
 	return unknownVersionValue
+}
+
+// newAuthCmd adds `auth keys`; the key commands live with inference, whose setup shares them.
+func newAuthCmd(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
+	cmd := auth.NewCmdAuth(f, ioStreams)
+	cmd.AddCommand(inference.NewCmdKeys(f, ioStreams))
+	return cmd
 }
