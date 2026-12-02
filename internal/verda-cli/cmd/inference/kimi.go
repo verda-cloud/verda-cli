@@ -22,6 +22,12 @@ import (
 	"strings"
 )
 
+const (
+	goosDarwin = "darwin"
+	// kimiDesktopNote marks a Kimi Code found only through its desktop app.
+	kimiDesktopNote = "installed (Kimi Code Desktop)"
+)
+
 // kimiFallbackContext: max_context_size is required; used only when the API omits context_length.
 const kimiFallbackContext int64 = 131072
 
@@ -34,13 +40,44 @@ func kimiHome(env *hostEnv) string {
 
 func kimiConfigPath(env *hostEnv) string { return filepath.Join(kimiHome(env), "config.toml") }
 
+// kimiDesktopDir is Kimi Code Desktop's own app-state directory. The app shares
+// ~/.kimi-code (providers and models) with the CLI but installs no kimi binary.
+// Linux has no documented location, so the desktop app is found there only with the CLI.
+func kimiDesktopDir(env *hostEnv) string {
+	switch env.GOOS {
+	case goosDarwin:
+		return filepath.Join(env.Home, "Library", "Application Support", "kimi-code-app")
+	case "windows":
+		if appData := env.Getenv("APPDATA"); appData != "" {
+			return filepath.Join(appData, "kimi-code-app")
+		}
+	}
+	return ""
+}
+
+func kimiDesktopInstalled(env *hostEnv) bool {
+	dir := kimiDesktopDir(env)
+	if dir == "" {
+		return false
+	}
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
+}
+
+func kimiDesktopDetect(env *hostEnv) string {
+	if kimiDesktopInstalled(env) {
+		return kimiDesktopNote
+	}
+	return ""
+}
+
 // kimiReady: never create the Kimi Code home ourselves; a config written before
 // its first launch would skip the ~/.kimi legacy-migration prompt.
 func kimiReady(env *hostEnv) error {
 	if st, err := os.Stat(kimiHome(env)); err == nil && st.IsDir() {
 		return nil
 	}
-	return fmt.Errorf("%s does not exist yet: run `kimi` once (or `kimi migrate`), then re-run `verda inference setup kimi`",
+	return fmt.Errorf("%s does not exist yet: open Kimi Code Desktop or run `kimi` once (or `kimi migrate`), then re-run `verda inference setup kimi`",
 		env.tildePath(kimiHome(env)))
 }
 
@@ -138,8 +175,13 @@ func kimiKey(c *agentContext) (string, error) {
 }
 
 func kimiHints(c *agentContext) []string {
-	return []string{
-		"kimi -m " + providerID + "/" + c.primaryModel().Code,
-		"or /model inside kimi and pick a " + providerID + "/<model> entry",
+	ref := providerID + "/" + c.primaryModel().Code
+	hints := []string{}
+	if c.env.installed("kimi") || !kimiDesktopInstalled(c.env) {
+		hints = append(hints, "kimi -m "+ref, "or /model inside kimi and pick a "+providerID+"/<model> entry")
 	}
+	if kimiDesktopInstalled(c.env) {
+		hints = append(hints, "Kimi Code Desktop: pick "+ref+" in the Composer's model picker (restart the app if it was open)")
+	}
+	return hints
 }
