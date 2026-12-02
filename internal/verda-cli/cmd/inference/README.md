@@ -13,7 +13,7 @@ Alias: `verda inf`. Everything is scoped to the project of the active credential
 | `verda inference subscriptions enable [<model>]` | Subscribe | `--tier` (default `standard`) |
 | `verda inference subscriptions disable [<model>]` | Unsubscribe | `--tier`, `--yes` |
 | `verda inference keys` / `keys list` | API keys (masked) | |
-| `verda inference keys create` | New `dcs_` key, printed once | `--label` |
+| `verda inference keys create` | New `dc_` key, printed once | `--label` |
 | `verda inference keys delete [<id>]` | Delete a key | `--yes` |
 | `verda inference usage` | Tokens per day and model | `--from`, `--to`, `--key` |
 | `verda inference limits` | Project quota tier and rate limits | `--all-tiers` |

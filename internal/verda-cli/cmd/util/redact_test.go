@@ -172,6 +172,25 @@ func TestRedactSensitiveBody_InferenceAPIKey(t *testing.T) {
 	}
 }
 
+// Production issues dc_ keys and masks them as dc_7786...14a3.
+func TestRedactSensitiveBody_ProductionInferenceKeyPrefix(t *testing.T) {
+	t.Parallel()
+
+	in := `{"note":"use dc_fake-production-fixture-SECRET here","masked_key":"dc_7786...14a3","region":"dc_eu"}` // gitleaks:allow
+	got := redactSensitiveBody("application/json", in)
+	if strings.Contains(got, "SECRET") || !strings.Contains(got, "dc_<redacted>") {
+		t.Errorf("dc_ key under an unknown field leaked: %s", got)
+	}
+	for _, keep := range []string{`"masked_key":"dc_7786...14a3"`, `"region":"dc_eu"`} {
+		if !strings.Contains(got, keep) {
+			t.Errorf("%s should stay readable: %s", keep, got)
+		}
+	}
+	if got := redactSensitiveBody("application/json", `{"id":"x_dc_fake-production-fixture-SECRET"}`); !strings.Contains(got, "SECRET") { // gitleaks:allow
+		t.Errorf("dc_ inside a longer identifier is not a key: %s", got)
+	}
+}
+
 // A real debugTransport round trip: a /kubeconfigs body never reaches the
 // debug log, and the caller still gets it.
 func TestDebugTransport_KubeconfigBodies(t *testing.T) {

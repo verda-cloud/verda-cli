@@ -110,7 +110,7 @@ for flags and output fields.
 `verda inference` (alias `inf`) manages Verda Inference for the project of the
 user's credentials. OpenAI-compatible base URL `https://inference.verda.com/v1`,
 Anthropic-compatible `https://inference.verda.com`; requests send
-`Authorization: Bearer <dcs_ key>` and `model: <endpoint_model>`.
+`Authorization: Bearer <dc_ key>` and `model: <endpoint_model>`.
 
 | Question / intent | Command |
 |-------------------|---------|
