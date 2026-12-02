@@ -91,7 +91,7 @@ func newCmdBatchjobCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra
 			verda batchjob create \
 			  --name nightly-embed \
 			  --image ghcr.io/me/embedder:v1 \
-			  --compute RTX4500Ada --compute-size 1 \
+			  --compute H200 --compute-size 1 \
 			  --deadline 30m
 		`),
 		Args: cobra.NoArgs,
@@ -103,7 +103,7 @@ func newCmdBatchjobCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra
 	flags := cmd.Flags()
 	flags.StringVar(&opts.Name, flagName, "", "Deployment name (URL slug; immutable after create)")
 	flags.StringVar(&opts.Image, flagImage, "", "Container image reference (must not be ':latest')")
-	flags.StringVar(&opts.Compute, flagCompute, "", "Compute resource name (e.g. RTX4500Ada, CPUNode)")
+	flags.StringVar(&opts.Compute, flagCompute, "", "Compute resource name, quoted if it has spaces (e.g. H200, \"CPU Node\", \"RTX PRO 6000\")")
 	flags.IntVar(&opts.ComputeSize, flagComputeSize, 1, "Number of GPUs or vCPU cores per replica")
 	flags.StringVar(&opts.RegistryCreds, flagRegistryCreds, "", "Registry credentials name (empty = public)")
 

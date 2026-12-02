@@ -134,12 +134,12 @@ func newCmdContainerCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobr
 			verda container create \
 			  --name my-endpoint \
 			  --image ghcr.io/ai-dock/comfyui:cpu-22.04 \
-			  --compute RTX4500Ada --compute-size 1
+			  --compute "CPU Node" --compute-size 1
 
 			# With env vars and scaling preset
 			verda container create \
 			  --name my-api --image ghcr.io/me/llm:v1.2 \
-			  --compute RTX4500Ada --compute-size 1 \
+			  --compute H200 --compute-size 1 \
 			  --env HF_HOME=/data/.huggingface \
 			  --max-replicas 5 --queue-preset cost-saver
 		`),
@@ -155,7 +155,7 @@ func newCmdContainerCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobr
 
 	flags.BoolVar(&opts.Spot, flagSpot, false, "Use spot compute instead of on-demand")
 
-	flags.StringVar(&opts.Compute, flagCompute, "", "Compute resource name (e.g. RTX4500Ada, CPUNode)")
+	flags.StringVar(&opts.Compute, flagCompute, "", "Compute resource name, quoted if it has spaces (e.g. H200, \"CPU Node\", \"RTX PRO 6000\")")
 	flags.IntVar(&opts.ComputeSize, flagComputeSize, 1, "Number of GPUs or vCPU cores per replica")
 
 	flags.StringVar(&opts.RegistryCreds, flagRegistryCreds, "", "Registry credentials name (empty = public)")
