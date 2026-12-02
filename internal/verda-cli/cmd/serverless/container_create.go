@@ -134,7 +134,7 @@ func newCmdContainerCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobr
 			verda container create \
 			  --name my-endpoint \
 			  --image ghcr.io/ai-dock/comfyui:cpu-22.04 \
-			  --compute "CPU Node" --compute-size 1
+			  --compute "CPU Node" --compute-size 8
 
 			# With env vars and scaling preset
 			verda container create \
@@ -156,7 +156,7 @@ func newCmdContainerCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobr
 	flags.BoolVar(&opts.Spot, flagSpot, false, "Use spot compute instead of on-demand")
 
 	flags.StringVar(&opts.Compute, flagCompute, "", "Compute resource name, quoted if it has spaces (e.g. H200, \"CPU Node\", \"RTX PRO 6000\")")
-	flags.IntVar(&opts.ComputeSize, flagComputeSize, 1, "Number of GPUs or vCPU cores per replica")
+	flags.IntVar(&opts.ComputeSize, flagComputeSize, 1, "Number of GPUs or vCPU cores per replica (CPU Node takes vCPU counts such as 8, 16 or 32)")
 
 	flags.StringVar(&opts.RegistryCreds, flagRegistryCreds, "", "Registry credentials name (empty = public)")
 	// No-op kept so existing scripts don't fail on an unknown flag; public is the default.

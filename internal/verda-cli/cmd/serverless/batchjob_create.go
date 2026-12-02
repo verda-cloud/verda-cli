@@ -104,7 +104,7 @@ func newCmdBatchjobCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra
 	flags.StringVar(&opts.Name, flagName, "", "Deployment name (URL slug; immutable after create)")
 	flags.StringVar(&opts.Image, flagImage, "", "Container image reference (must not be ':latest')")
 	flags.StringVar(&opts.Compute, flagCompute, "", "Compute resource name, quoted if it has spaces (e.g. H200, \"CPU Node\", \"RTX PRO 6000\")")
-	flags.IntVar(&opts.ComputeSize, flagComputeSize, 1, "Number of GPUs or vCPU cores per replica")
+	flags.IntVar(&opts.ComputeSize, flagComputeSize, 1, "Number of GPUs or vCPU cores per replica (CPU Node takes vCPU counts such as 8, 16 or 32)")
 	flags.StringVar(&opts.RegistryCreds, flagRegistryCreds, "", "Registry credentials name (empty = public)")
 
 	flags.IntVar(&opts.Port, flagPort, opts.Port, "Exposed HTTP port")

@@ -25,7 +25,7 @@ Non-interactive:
 verda container create \
   --name my-endpoint \
   --image ghcr.io/ai-dock/comfyui:cpu-22.04 \
-  --compute "CPU Node" --compute-size 1
+  --compute "CPU Node" --compute-size 8
 ```
 
 With private registry + env + custom scaling:
