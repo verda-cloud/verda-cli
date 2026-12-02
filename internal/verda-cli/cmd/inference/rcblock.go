@@ -36,7 +36,7 @@ func rcFileFor(env *hostEnv, exists func(string) bool) string {
 		return filepath.Join(dir, ".zshrc")
 	case "bash":
 		bashrc := filepath.Join(env.Home, ".bashrc")
-		if exists(bashrc) || env.GOOS != "darwin" {
+		if exists(bashrc) || env.GOOS != goosDarwin {
 			return bashrc
 		}
 		return filepath.Join(env.Home, ".bash_profile")

@@ -753,3 +753,74 @@ func TestReplaceRCBlock(t *testing.T) {
 		t.Errorf("remove: %q", removed)
 	}
 }
+
+func TestKimiDesktopDetection(t *testing.T) {
+	t.Parallel()
+	h := newTestHost(t)
+	kimi := lookupAgent(agentKimi)
+	if got := kimi.found(h.env); got != "" {
+		t.Fatalf("nothing installed: found = %q", got)
+	}
+	h.env.GOOS = goosDarwin
+	if err := os.MkdirAll(h.path("Library/Application Support/kimi-code-app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := kimi.found(h.env); got != kimiDesktopNote {
+		t.Errorf("macOS desktop app: found = %q", got)
+	}
+	h.installed = []string{"kimi"}
+	if got := kimi.found(h.env); got != "installed" {
+		t.Errorf("CLI on PATH wins: found = %q", got)
+	}
+
+	w := newTestHost(t)
+	w.env.GOOS = "windows"
+	w.vars["APPDATA"] = w.path("AppData/Roaming")
+	if err := os.MkdirAll(filepath.Join(w.vars["APPDATA"], "kimi-code-app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := kimi.found(w.env); got != kimiDesktopNote {
+		t.Errorf("Windows desktop app: found = %q", got)
+	}
+}
+
+func TestSetupKimiDesktopOnlyHints(t *testing.T) {
+	t.Parallel()
+	api, h := newFakeAPI(), newTestHost(t)
+	h.env.GOOS = goosDarwin
+	if err := os.MkdirAll(h.path("Library/Application Support/kimi-code-app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := runInference(t, api, h, runOpts{}, "setup", "kimi", "--model", "kimi-k2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Kimi Code Desktop: pick verda/kimi-k2 in the Composer's model picker") || strings.Contains(out, "kimi -m") {
+		t.Errorf("desktop-only hints:\n%s", out)
+	}
+	if !strings.Contains(readFile(t, h.path(".kimi-code/config.toml")), `[models."verda/kimi-k2"]`) {
+		t.Error("the shared ~/.kimi-code/config.toml was not written")
+	}
+}
+
+// Not parallel: flips the package-level terminal detection.
+func TestSetupInteractiveOffersKimiDesktop(t *testing.T) {
+	orig := isInteractiveTerminal
+	isInteractiveTerminal = func() bool { return true }
+	t.Cleanup(func() { isInteractiveTerminal = orig })
+
+	api, h := newFakeAPI(), newTestHost(t)
+	h.env.GOOS = goosDarwin
+	if err := os.MkdirAll(h.path("Library/Application Support/kimi-code-app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Kimi Code Desktop is the only agent found, so it is the only row offered.
+	p := tuitest.New().AddMultiSelect([]int{0}).AddMultiSelect([]int{0}).AddConfirm(true)
+	out, _, err := runInference(t, api, h, runOpts{prompter: p}, "setup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Kimi Code is connected") {
+		t.Errorf("stdout:\n%s", out)
+	}
+}

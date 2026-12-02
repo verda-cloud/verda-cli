@@ -45,6 +45,11 @@ verda --agent inf keys create --label ci -o json   # plaintext in "key"
 | `pi` | `$PI_CODING_AGENT_DIR/models.json`, else `~/.pi/agent/models.json` | `providers.verda` (`api: "openai-completions"`, `models[]` with `contextWindow`/`maxTokens`) | `~/.verda/agents/pi.key`, read via `"apiKey": "!cat …"` |
 | `codex` (hidden, `--experimental-agents`) | `$CODEX_HOME/config.toml` + `verda.config.toml` profile | `[model_providers.verda]` (`wire_api = "responses"`) | `~/.verda/agents/codex.key`, read by the `codex-verda` alias |
 
+Kimi Code Desktop counts as installed even without `kimi` on PATH: setup finds
+its app-state directory (macOS `~/Library/Application Support/kimi-code-app`,
+Windows `%APPDATA%\kimi-code-app`). The app reads the same `~/.kimi-code`
+providers and models, so the Verda models show up in its Composer model picker.
+
 Kimi Code must have been launched once: setup never creates `~/.kimi-code`
 (or `$KIMI_CODE_HOME`), because a config written before the first launch would
 skip Kimi Code's offer to migrate the archived Kimi CLI's `~/.kimi`. Interactive

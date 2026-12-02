@@ -114,7 +114,9 @@ type agentDef struct {
 	KeyInFile bool
 
 	// ready reports why the agent cannot be set up on this machine yet; nil = ready.
-	ready      func(env *hostEnv) error
+	ready func(env *hostEnv) error
+	// detect finds an install without Binary on PATH (e.g. a desktop app); it returns a note or "".
+	detect     func(env *hostEnv) string
 	write      func(c *agentContext) ([]fileChange, error)
 	clean      func(c *agentContext) ([]fileChange, error)
 	inlineKey  func(c *agentContext) (string, error)
@@ -137,12 +139,23 @@ var agentDefs = []*agentDef{
 	},
 	{
 		Name: agentKimi, Display: "Kimi Code", Binary: "kimi",
-		ready: kimiReady, write: writeKimi, clean: cleanKimi, inlineKey: kimiKey, startHints: kimiHints,
+		ready: kimiReady, detect: kimiDesktopDetect, write: writeKimi, clean: cleanKimi, inlineKey: kimiKey, startHints: kimiHints,
 	},
 	{
 		Name: agentCodex, Display: "Codex", Binary: "codex", Experimental: true, KeyInFile: true,
 		write: writeCodex, clean: cleanCodex, startHints: codexHints, alias: codexAlias,
 	},
+}
+
+// found reports how the agent is installed on this machine: "installed", a detect note, or "".
+func (d *agentDef) found(env *hostEnv) string {
+	if env.installed(d.Binary) {
+		return "installed"
+	}
+	if d.detect != nil {
+		return d.detect(env)
+	}
+	return ""
 }
 
 func lookupAgent(name string) *agentDef {

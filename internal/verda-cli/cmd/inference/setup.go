@@ -335,8 +335,8 @@ func (r *setupRun) pickAgents() ([]*agentDef, error) {
 			continue
 		}
 		note := "not found on PATH"
-		if r.env.installed(d.Binary) {
-			note = "installed"
+		if found := d.found(r.env); found != "" {
+			note = found
 			if d.ready == nil || d.ready(r.env) == nil {
 				defaults = append(defaults, len(defs))
 			}
@@ -368,7 +368,7 @@ func (r *setupRun) pickAgents() ([]*agentDef, error) {
 func (r *setupRun) offerAgent(d *agentDef) bool { return !d.Experimental || r.opts.Experimental }
 
 func (r *setupRun) foundAgent(d *agentDef) bool {
-	return r.env.installed(d.Binary) || r.state.agent(r.profile, d.Name) != nil
+	return d.found(r.env) != "" || r.state.agent(r.profile, d.Name) != nil
 }
 
 func (r *setupRun) checkOwnership() error {
