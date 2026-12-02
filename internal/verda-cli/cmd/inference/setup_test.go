@@ -211,6 +211,7 @@ func TestSetupRerunIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	oc1, kimi1 := readFile(t, h.path(".config/opencode/opencode.json")), readFile(t, h.path(".kimi-code/config.toml"))
+	state1 := readFile(t, h.env.statePath())
 
 	out, _, err := runInference(t, api, h, runOpts{format: "json"}, "setup", "opencode", "kimi", "--yes")
 	if err != nil {
@@ -224,6 +225,9 @@ func TestSetupRerunIsIdempotent(t *testing.T) {
 	}
 	if kimi2 := readFile(t, h.path(".kimi-code/config.toml")); kimi2 != kimi1 {
 		t.Errorf("kimi config changed on re-run\n%s\n---\n%s", kimi1, kimi2)
+	}
+	if state2 := readFile(t, h.env.statePath()); state2 != state1 {
+		t.Errorf("state file changed on a no-op re-run\n%s\n---\n%s", state1, state2)
 	}
 	var res setupResult
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
@@ -463,14 +467,7 @@ func TestSetupClaudeCodeWrapperAndCodexAlias(t *testing.T) {
 		t.Errorf("codex profile:\n%s", prof)
 	}
 	settings := filepath.Join(h.env.VerdaDir, "agents", "claude-code.json")
-	assertMode(t, settings, 0o600)
-	var s claudeCodeSettings
-	if err := json.Unmarshal([]byte(readFile(t, settings)), &s); err != nil {
-		t.Fatal(err)
-	}
-	if s.Env["ANTHROPIC_BASE_URL"] != defaultInferenceBaseURL || s.Env["ANTHROPIC_MODEL"] != "Qwen/Qwen3-Coder" || !strings.HasPrefix(s.Env["ANTHROPIC_AUTH_TOKEN"], "dcs_") {
-		t.Errorf("claude settings: %+v", s.Env)
-	}
+	assertClaudeSettings(t, settings)
 	wrapper := h.path(".local/bin/claude-verda")
 	assertMode(t, wrapper, 0o755)
 	if got := readFile(t, wrapper); !strings.HasPrefix(got, "#!/bin/sh\n") || !strings.Contains(got, `exec claude --settings "$HOME/.verda/agents/claude-code.json" "$@"`) || strings.Contains(got, "dcs_") {
@@ -491,6 +488,27 @@ func TestSetupClaudeCodeWrapperAndCodexAlias(t *testing.T) {
 	}
 	assertMissing(t, settings)
 	assertMissing(t, wrapper)
+}
+
+func assertClaudeSettings(t *testing.T, path string) {
+	t.Helper()
+	assertMode(t, path, 0o600)
+	var s claudeCodeSettings
+	if err := json.Unmarshal([]byte(readFile(t, path)), &s); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"ANTHROPIC_BASE_URL": defaultInferenceBaseURL, "ANTHROPIC_MODEL": "Qwen/Qwen3-Coder",
+		"CLAUDE_CODE_MAX_CONTEXT_TOKENS": "262144", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "65536",
+	}
+	for k, v := range want {
+		if s.Env[k] != v {
+			t.Errorf("claude settings %s = %q, want %q", k, s.Env[k], v)
+		}
+	}
+	if !strings.HasPrefix(s.Env["ANTHROPIC_AUTH_TOKEN"], "dcs_") {
+		t.Error("claude settings miss the key")
+	}
 }
 
 func TestSetupClaudeCodeWarnsWhenWrapperDirNotOnPath(t *testing.T) {

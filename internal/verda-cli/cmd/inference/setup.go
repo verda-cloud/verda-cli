@@ -698,10 +698,12 @@ func (r *setupRun) applyAgent(ctx context.Context, p *agentPlan) error {
 		return err
 	}
 	p.changes = changes
-	r.state.setAgent(r.profile, p.def.Name, &agentRecord{
-		KeyID: keyID, KeyLabel: p.label, Models: modelCodes(r.models), BaseURL: r.baseURL,
-		Files: recs, UpdatedAt: time.Now().UTC(),
-	})
+	rec := &agentRecord{KeyID: keyID, KeyLabel: p.label, Models: modelCodes(r.models), BaseURL: r.baseURL, Files: recs}
+	// A no-op re-run keeps the old timestamp, so the state file stays byte-identical too.
+	if rec.UpdatedAt = time.Now().UTC(); p.prev != nil && p.prev.sameAs(rec) {
+		rec.UpdatedAt = p.prev.UpdatedAt
+	}
+	r.state.setAgent(r.profile, p.def.Name, rec)
 	if err := saveState(r.env.statePath(), r.state); err != nil {
 		return err
 	}
