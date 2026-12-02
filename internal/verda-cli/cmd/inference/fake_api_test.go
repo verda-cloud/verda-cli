@@ -264,7 +264,14 @@ func runInference(t *testing.T, api *fakeAPI, h *testHost, o runOpts, args ...st
 	}
 	root := &cobra.Command{Use: "verda", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(newCmdInference(f, ioStreams, func() (*hostEnv, error) { return h.env, nil }))
-	root.SetArgs(append([]string{"inference"}, args...))
+	authCmd := &cobra.Command{Use: "auth"}
+	authCmd.AddCommand(NewCmdKeys(f, ioStreams))
+	root.AddCommand(authCmd)
+	// "auth ..." runs as given; everything else is an inference subcommand.
+	if len(args) == 0 || args[0] != "auth" {
+		args = append([]string{"inference"}, args...)
+	}
+	root.SetArgs(args)
 	err = root.ExecuteContext(context.Background())
 	return out.String(), errOut.String(), err
 }

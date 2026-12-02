@@ -120,12 +120,12 @@ Anthropic-compatible `https://inference.verda.com`; requests send
 | Subscribe / unsubscribe | `inf subscriptions enable <code> [--tier standard] -o json` / `inf subscriptions disable <code> --yes -o json` |
 | Usage / tokens | `verda --agent inf usage [--from YYYY-MM-DD --to YYYY-MM-DD --key <id>] -o json` |
 | Rate limits | `verda --agent inf limits [--all-tiers] -o json` |
-| List keys (masked) | `verda --agent inf keys -o json` |
+| List keys (masked) | `verda --agent auth keys -o json` (`--type inference`, the default) |
 | Connect coding agents to Verda | `verda --agent inf setup <agent...> [--model <code>] -o json` — agents `claude-code`, `opencode`, `pi`, `kimi`; `--dry-run` first; without `--model` it reuses earlier models or takes the first available one; `AGENT_NOT_READY` for kimi → user must run `kimi` once or `kimi migrate` |
 | Disconnect | `verda --agent inf remove <agent> --yes -o json` |
 
 **Keys:** prefer `inf setup` — it stores the key in a 0600 file / the agent's
-config and never prints it. `inf keys create --label <l>` returns the plaintext
+config and never prints it. `auth keys create --label <l>` returns the plaintext
 once in `key`: only run it when the user explicitly asks for a key, never echo
 the value back into the chat, and tell the user to store it. `keys delete` and
 `subscriptions disable` need `--yes` (confirm with the user first).

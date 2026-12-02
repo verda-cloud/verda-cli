@@ -42,7 +42,7 @@ Each command directory has its own `CLAUDE.md` (domain knowledge) and `README.md
 |-----------|------|-------------|
 | `cmd/vm/` | CLAUDE.md, README.md | VM create/list/describe/action, wizard, templates |
 | `cmd/template/` | CLAUDE.md, README.md | Template create/edit/list/show/delete |
-| `cmd/auth/` | CLAUDE.md, README.md | Login, logout, show credentials |
+| `cmd/auth/` | CLAUDE.md, README.md | Login, use, show credentials; `auth keys` (API keys, `--type inference|sandbox`) |
 | `cmd/volume/` | CLAUDE.md, README.md | Volume lifecycle, trash, actions |
 | `cmd/sshkey/` | CLAUDE.md, README.md | SSH key management |
 | `cmd/startupscript/` | CLAUDE.md, README.md | Startup script management |
@@ -53,7 +53,7 @@ Each command directory has its own `CLAUDE.md` (domain knowledge) and `README.md
 | `cmd/network/` | CLAUDE.md, README.md | Private networks (beta): list, create, delete; subnet list, create, delete |
 | `cmd/serverless/` | CLAUDE.md, README.md | Serverless containers (`verda container`: create, update, list, describe, scale, replicas, pause/resume/restart, purge-queue, delete, env, secret, file-secret, registry-creds) and batch jobs (`verda batchjob`: create, update, list, describe, delete, pause/resume, purge-queue) |
 | `cmd/mk8s/` | CLAUDE.md, README.md | Managed Kubernetes (experimental): locations; cluster list, describe, create, upgrade, delete; node-pool list, describe, create, scale, delete; kubeconfig list, describe, create, save, delete |
-| `cmd/inference/` | CLAUDE.md, README.md | Verda Inference (`verda inference`, alias `inf`): models, subscriptions, API keys, usage, limits; `setup`/`remove` connect local coding agents (claude-code, opencode, pi, kimi; codex hidden) |
+| `cmd/inference/` | CLAUDE.md, README.md | Verda Inference (`verda inference`, alias `inf`): models, subscriptions, usage, limits; `setup`/`remove` connect local coding agents (claude-code, opencode, pi, kimi; codex hidden) |
 | `cmd/doctor/` | — | Environment diagnostics |
 | `cmd/availability/` | — | Instance availability by location |
 | `cmd/cost/` | — | Balance, running costs, estimates |

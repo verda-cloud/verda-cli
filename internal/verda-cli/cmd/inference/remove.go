@@ -271,7 +271,7 @@ func deleteAgentKey(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IO
 	if err == nil || isNotFound(err) {
 		return true, ""
 	}
-	return false, fmt.Sprintf("could not delete API key %s: %v; delete it with `verda inference keys delete %s`", id, err, id)
+	return false, fmt.Sprintf("could not delete API key %s: %v; delete it with `verda auth keys delete %s`", id, err, id)
 }
 
 func removeResults(plans []*removePlan) []removeAgentResult {

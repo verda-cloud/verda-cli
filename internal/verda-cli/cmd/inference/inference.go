@@ -49,11 +49,12 @@ func newCmdInference(f cmdutil.Factory, ioStreams cmdutil.IOStreams, envFn func(
 	cmd := &cobra.Command{
 		Use:     "inference",
 		Aliases: []string{"inf"},
-		Short:   "Verda Inference: models, subscriptions, API keys, and coding-agent setup",
+		Short:   "Verda Inference: models, subscriptions, usage, and coding-agent setup",
 		Long: cmdutil.LongDesc(`
 			Manage Verda Inference for the project of your credentials: browse the
-			model catalog, subscribe to models, create inference API keys, check
-			usage and rate limits, and connect local coding agents to Verda models.
+			model catalog, subscribe to models, check usage and rate limits, and
+			connect local coding agents to Verda models. API keys are managed with
+			"verda auth keys".
 
 			The inference API is OpenAI-compatible at https://inference.verda.com/v1
 			and Anthropic-compatible at https://inference.verda.com.
@@ -67,7 +68,7 @@ func newCmdInference(f cmdutil.Factory, ioStreams cmdutil.IOStreams, envFn func(
 			verda inf subscriptions enable <model>
 
 			# Create an API key for your own code
-			verda inf keys create --label my-app
+			verda auth keys create --label my-app
 		`),
 		Run: cmdutil.DefaultSubCommandRun(ioStreams.Out),
 	}
@@ -75,7 +76,6 @@ func newCmdInference(f cmdutil.Factory, ioStreams cmdutil.IOStreams, envFn func(
 	cmd.AddCommand(
 		newCmdModels(f, ioStreams),
 		newCmdSubscriptions(f, ioStreams),
-		newCmdKeys(f, ioStreams),
 		newCmdUsage(f, ioStreams),
 		newCmdLimits(f, ioStreams),
 		newCmdSetup(f, ioStreams, envFn),

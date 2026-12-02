@@ -36,7 +36,7 @@ All commands: `--agent -o json` (except `verda ssh` and `verda auth show`).
 | "login", "authenticate", "credentials" | `auth login` (user runs manually) |
 | "LLM models", "inference models", "which models can I call" | `inference models` |
 | "subscribe to a model" | `inference subscriptions enable <code>` |
-| "inference API key", "dc_ key" | `inference keys` / `inference keys create --label <l>` |
+| "inference API key", "dc_ key", "API key" | `auth keys` / `auth keys create --label <l>` |
 | "token usage", "inference usage" | `inference usage` |
 | "rate limits", "RPM", "TPM" | `inference limits` |
 | "use Verda models in Claude Code / opencode / pi / kimi", "connect my coding agent" | `inference setup <agent...> [--model <code>]` |
@@ -197,9 +197,9 @@ Rules:
 | `verda inference subscriptions status -o json` | — | `status` (active/suspended), `suspend_reason`, `public_comment`, `has_minimum_balance` |
 | `verda inference subscriptions enable <code> -o json` | `--tier` (standard, flex, batch, fast; default standard) | subscription |
 | `verda inference subscriptions disable <code> --yes -o json` | `--tier`, **`--yes`** | `model`, `tier`, `action`, `status` |
-| `verda inference keys -o json` | — | `[]`: `id`, `label`, `masked_key`, `created_at` |
-| `verda inference keys create --label <l> -o json` | **`--label`** | `id`, `label`, `masked_key`, `created_at`, `key` (plaintext, returned once) |
-| `verda inference keys delete <id> --yes -o json` | **`--yes`** | `id`, `action`, `status` |
+| `verda auth keys -o json` | `--type` (`inference` default; `sandbox` not available yet) | `[]`: `id`, `type`, `label`, `masked_key`, `created_at` |
+| `verda auth keys create --label <l> -o json` | **`--label`**, `--type` | `id`, `type`, `label`, `masked_key`, `created_at`, `key` (plaintext, returned once) |
+| `verda auth keys delete <id> --yes -o json` | **`--yes`** | `id`, `action`, `status` |
 | `verda inference usage -o json` | `--from`, `--to` (YYYY-MM-DD or RFC 3339), `--key <id>` | `rows[]` (`day`, `model`, `requests`, `input_tokens`, `cache_read_tokens`, `output_tokens`), `totals`, `range` |
 | `verda inference limits -o json` | `--all-tiers` | `tier`, `rate_limits[]` (`model_code`, `service_tier`, `rpm`, `tpm`, `max_enqueued_tokens`); `--all-tiers` returns a list |
 | `verda inference setup <agent...> -o json` | `--model` (repeatable), `--dry-run`, `--rotate` (**`--yes`** in agent mode), `--inference-url` | `dry_run`, `profile`, `base_url`, `models`, `subscriptions[]` (`model`, `tier`, `action`), `agents[]` (`agent`, `key_action`, `key_id`, `key_label`, `files[]`, `start[]`), `cli_key` (`action`, `label`, `key_id`, `file`), `shell` |
