@@ -425,6 +425,7 @@ func enumerateS3(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		entries []syncEntry
 		token   *string
 	)
+	seen := make(map[string]struct{})
 	for {
 		in := &s3.ListObjectsV2Input{Bucket: aws.String(bucket)}
 		if prefix != "" {
@@ -456,10 +457,13 @@ func enumerateS3(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 				Modified: aws.ToTime(out.Contents[i].LastModified),
 			})
 		}
-		if !aws.ToBool(out.IsTruncated) || out.NextContinuationToken == nil || *out.NextContinuationToken == "" {
+		token, err = nextObjectPage(out, seen)
+		if err != nil {
+			return nil, err
+		}
+		if token == nil {
 			break
 		}
-		token = out.NextContinuationToken
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Key < entries[j].Key })
 	return entries, nil

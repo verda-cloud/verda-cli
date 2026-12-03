@@ -63,7 +63,7 @@ Bulk transfers are data-plane: they run on `cmd.Context()` (Ctrl+C), never the p
 
 ### Batching and pagination
 - `rb --force` and `rm --recursive` use `DeleteObjects` in batches of `maxDeleteBatch = 1000` (defined in `rb.go`).
-- List pagination uses the `ContinuationToken` loop. Guard against buggy/mirrored servers returning `IsTruncated=true` with an empty `NextContinuationToken`: break out of the loop and mark the result as truncated rather than spinning forever.
+- Sync and recursive copy/move fail on a truncated listing with a missing or repeated continuation token, before transfers or sync deletion begin. Other list pagination guards are command-specific.
 
 ### Filter semantics (`--include` / `--exclude`)
 Used by `cp`, `mv`, `rm`, `sync`. Shared helper `matchFilters` lives in `rm.go`:
