@@ -25,7 +25,7 @@ Non-interactive:
 verda container create \
   --name my-endpoint \
   --image ghcr.io/ai-dock/comfyui:cpu-22.04 \
-  --compute RTX4500Ada --compute-size 1
+  --compute "CPU Node" --compute-size 8
 ```
 
 With private registry + env + custom scaling:
@@ -33,7 +33,7 @@ With private registry + env + custom scaling:
 ```bash
 verda container create \
   --name my-api --image ghcr.io/me/llm:v1.2 \
-  --compute RTX4500Ada --compute-size 1 \
+  --compute H200 --compute-size 1 \
   --registry-creds my-ghcr \
   --env HF_HOME=/data/.huggingface \
   --env-secret API_TOKEN=prod-token \
@@ -156,7 +156,7 @@ Non-interactive:
 verda batchjob create \
   --name nightly-embed \
   --image ghcr.io/me/embedder:v1 \
-  --compute RTX4500Ada --compute-size 1 \
+  --compute H200 --compute-size 1 \
   --deadline 30m
 ```
 
@@ -191,7 +191,7 @@ Every destructive verb (`delete`, `restart`, `purge-queue`) and `scale` (a billi
 ```bash
 verda --agent container create \
   --name api --image ghcr.io/org/app:v1 \
-  --compute RTX4500Ada --compute-size 1 -o json
+  --compute H200 --compute-size 1 -o json
 
 verda --agent container delete api --yes -o json
 ```

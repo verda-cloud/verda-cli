@@ -59,7 +59,7 @@ func (s *Server) registerContainerTools() {
 			mcp.WithDescription("Create a serverless container deployment (starts billing while replicas run; min_replicas > 0 bills continuously). REQUIRES confirm: true — show the user name/image/compute/scaling first; without it the tool fails with CONFIRMATION_REQUIRED. Required: name (URL slug [a-z0-9-], max 63, immutable), image (must carry a specific tag, :latest is rejected), compute (from list_serverless_compute), confirm. Every deployment gets a server-sized scratch mount at /data. Returns the deployment plus its first status read (typically initializing); it does not wait for healthy."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name: lowercase alphanumerics and hyphens, max 63 chars; becomes https://containers.datacrunch.io/<name>")),
 			mcp.WithString("image", mcp.Required(), mcp.Description("Container image with a specific tag, e.g. ghcr.io/org/app:v1.2 (:latest is rejected)")),
-			mcp.WithString("compute", mcp.Required(), mcp.Description("Compute resource name from list_serverless_compute, e.g. H100 or RTX4500Ada")),
+			mcp.WithString("compute", mcp.Required(), mcp.Description("Compute resource name from list_serverless_compute, e.g. H200 or CPU Node")),
 			mcp.WithBoolean("confirm", mcp.Required(), mcp.Description(confirmParamHint)),
 			mcp.WithNumber("compute_size", mcp.Description("GPUs or vCPU cores per replica (default 1)")),
 			mcp.WithBoolean("spot", mcp.Description("Run on spot compute (containers only; cheaper, may be preempted)")),
