@@ -14,6 +14,7 @@
 - [`a9b1221`] Feat: add serverless container and batch-job MCP tools and sdk minor bump to v1.9.1
 - [`f2dd5ad`] Feat(mk8s): add managed Kubernetes commands (experimental)
 - [`ad6876b`] Feat: add container registry MCP tools backed by a shared registry session
+- [`edc907f`] Fix(serverless): use real compute names in --compute help (CC-1181)
 
 ## [v1.10.0] - 2026-11-06
 - [`2a464bc`] Chore(deps): update verdacloud-sdk-go to v1.7.0 and add go fix check
