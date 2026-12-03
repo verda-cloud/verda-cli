@@ -90,7 +90,8 @@ func TestSyncIncompleteSourceDoesNotDelete(t *testing.T) {
 					t.Fatal(err)
 				}
 				err = runSyncDownload(t.Context(), f, streams, URI{Bucket: "source"}, dir, &syncOptions{Delete: true})
-				if got, readErr := os.ReadFile(victim); readErr != nil || string(got) != "keep" {
+				got, readErr := os.ReadFile(victim) // #nosec G304 -- victim is under t.TempDir()
+				if readErr != nil || string(got) != "keep" {
 					t.Fatalf("destination file changed: %q, %v", got, readErr)
 				}
 			} else {
