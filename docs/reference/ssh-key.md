@@ -2,7 +2,7 @@
 
 # verda ssh-key
 
-> Verda CLI **v1.10.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage SSH keys
 

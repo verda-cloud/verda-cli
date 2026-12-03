@@ -2,7 +2,7 @@
 
 # verda instance-types
 
-> Verda CLI **v1.10.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 List the instance type catalog with specs and pricing
 

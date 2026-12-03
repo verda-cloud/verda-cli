@@ -2,7 +2,7 @@
 
 # verda object-storage (beta)
 
-> Verda CLI **v1.10.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage S3 object storage
 
@@ -169,16 +169,12 @@ the set (matched against the relative path; '\*' does not
 cross '/').
 
 Large single-file uploads and single-object downloads are multipart
-
-```text
 and parallel, and they RESUME: re-run the EXACT same command to
 continue an interrupted transfer (only the missing parts move).
 --no-resume starts over; --concurrency / --part-size tune throughput.
 Interactive downloads from the "verda object-storage ls" browser resume the same way.
 
 With --dryrun, the planned transfers are listed but no SDK
-```
-
 calls are made.
 
 **Usage**
@@ -474,8 +470,8 @@ Without --recursive the URI must specify a single object key;
 with --recursive the URI is treated as a prefix and every
 matching object under it is deleted. --include and --exclude
 glob patterns filter the recursive set (matched against the
-full key; '\*' does not cross '/'). Excludes take precedence
-over includes.
+key relative to the prefix, as in cp; '\*' does not cross '/').
+Excludes take precedence over includes.
 
 Pass --dryrun to preview the set of keys without issuing any
 deletes. In --agent mode, --yes is required unless --dryrun
@@ -509,7 +505,7 @@ verda object-storage rm s3://my-bucket/logs/ --recursive
 # Only delete .txt files, keep everything else
 verda object-storage rm s3://my-bucket/data/ --recursive --include "*.txt"
 
-# Delete everything except .log files
+# Delete everything except the .log files directly under data/
 verda object-storage rm s3://my-bucket/data/ --recursive --exclude "*.log"
 
 # Preview without deleting

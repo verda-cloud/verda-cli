@@ -2,7 +2,7 @@
 
 # verda registry (beta)
 
-> Verda CLI **v1.10.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage the Verda Cloud Container Registry (vccr.io)
 
@@ -257,8 +257,10 @@ Harbor's REST API, not the Docker Registry v2 catalog endpoint —
 the catalog endpoint is admin-only on Harbor and is not
 accessible to the project-scoped robot accounts VCR issues.
 
-When run on a terminal, selecting a repository drills into its
-per-artifact details (digest, tags, size, push/pull times).
+When run on a terminal, selecting a repository opens an action
+menu: get a pull URL (pick a tag, and ls prints its full pull
+reference) or delete image(s) with the same confirmation flow
+as "verda registry delete".
 When piped to a file or another command (or when -o json/yaml
 is set), ls prints a single non-interactive document.
 
@@ -278,7 +280,7 @@ verda registry ls [flags]
 **Examples**
 
 ```bash
-# Interactive: pick a repo to see its image list
+# Interactive: pick a repo, then get a pull URL or delete images
 verda registry ls
 
 # Non-interactive table (piping suppresses the picker)
@@ -403,9 +405,8 @@ List tags in a container repository
 List every tag in the given repository plus per-tag metadata
 (digest, size). On a terminal, tags are shown as an interactive,
 filterable picker — select one to print its full pull reference and
-exit (the same picker "verda registry ls" uses when you drill into a
-repository). Piped output, -o json/yaml, or --agent print the table
-instead.
+exit (the same picker as "Get pull URL" in "verda registry ls").
+Piped output, -o json/yaml, or --agent print the table instead.
 
 The repository may be passed as a full reference
 ("vccr.io/&lt;project&gt;/&lt;name&gt;") or a short reference ("&lt;name&gt;"). Short

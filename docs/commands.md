@@ -2,7 +2,7 @@
 
 # Command Reference
 
-> Verda CLI **v1.10.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Every Verda CLI command, grouped as in `verda --help`. Each entry links to its reference page with
 usage, flags and examples. The pages are generated from the CLI's own help text.
@@ -39,17 +39,68 @@ See also: [Authentication](guides/authentication.md) · [Scripting and agent mod
 
 | Command | Description |
 |---------|-------------|
-| [`verda container`](reference/container.md) (beta) | Manage serverless container deployments (always-on endpoints) |
+| [`verda container`](reference/container.md) | Manage serverless container deployments (always-on endpoints) |
 | [`verda container create`](reference/container.md#verda-container-create) | Create a serverless container deployment |
 | [`verda container delete`](reference/container.md#verda-container-delete) | Delete a container deployment |
 | [`verda container describe`](reference/container.md#verda-container-describe) | Show details of a container deployment |
+| [`verda container env`](reference/container.md#verda-container-env) | Manage environment variables on a running deployment |
+| [`verda container env list`](reference/container.md#verda-container-env-list) | List environment variables |
+| [`verda container env set`](reference/container.md#verda-container-env-set) | Set environment variables on a deployment |
+| [`verda container env unset`](reference/container.md#verda-container-env-unset) | Remove environment variables from a deployment |
+| [`verda container file-secret`](reference/container.md#verda-container-file-secret) | Manage serverless file secrets |
+| [`verda container file-secret create`](reference/container.md#verda-container-file-secret-create) | Create a file secret |
+| [`verda container file-secret delete`](reference/container.md#verda-container-file-secret-delete) | Delete a file secret |
+| [`verda container file-secret list`](reference/container.md#verda-container-file-secret-list) | List file secrets |
 | [`verda container list`](reference/container.md#verda-container-list) | List serverless container deployments |
 | [`verda container pause`](reference/container.md#verda-container-pause) | Pause a container deployment |
 | [`verda container purge-queue`](reference/container.md#verda-container-purge-queue) | Purge the pending-request queue for a container deployment |
+| [`verda container registry-creds`](reference/container.md#verda-container-registry-creds) | Manage container registry credentials |
+| [`verda container registry-creds create`](reference/container.md#verda-container-registry-creds-create) | Create registry credentials |
+| [`verda container registry-creds delete`](reference/container.md#verda-container-registry-creds-delete) | Delete registry credentials |
+| [`verda container registry-creds list`](reference/container.md#verda-container-registry-creds-list) | List registry credentials |
 | [`verda container replicas`](reference/container.md#verda-container-replicas) | List the replicas of a container deployment |
 | [`verda container restart`](reference/container.md#verda-container-restart) | Restart a container deployment |
 | [`verda container resume`](reference/container.md#verda-container-resume) | Resume a paused container deployment |
 | [`verda container scale`](reference/container.md#verda-container-scale) | Change the scaling options of a container deployment |
+| [`verda container secret`](reference/container.md#verda-container-secret) | Manage serverless secrets |
+| [`verda container secret create`](reference/container.md#verda-container-secret-create) | Create a secret |
+| [`verda container secret delete`](reference/container.md#verda-container-secret-delete) | Delete a secret |
+| [`verda container secret list`](reference/container.md#verda-container-secret-list) | List secrets |
+| [`verda container update`](reference/container.md#verda-container-update) | Update a serverless container deployment |
+| [`verda batchjob`](reference/batchjob.md) | Manage serverless batch-job deployments (one-shot runs) |
+| [`verda batchjob create`](reference/batchjob.md#verda-batchjob-create) | Create a serverless batch-job deployment |
+| [`verda batchjob delete`](reference/batchjob.md#verda-batchjob-delete) | Delete a batch-job deployment |
+| [`verda batchjob describe`](reference/batchjob.md#verda-batchjob-describe) | Show details of a batch-job deployment |
+| [`verda batchjob list`](reference/batchjob.md#verda-batchjob-list) | List batch-job deployments |
+| [`verda batchjob pause`](reference/batchjob.md#verda-batchjob-pause) | Pause a batch-job deployment |
+| [`verda batchjob purge-queue`](reference/batchjob.md#verda-batchjob-purge-queue) | Purge the pending-request queue for a batch-job deployment |
+| [`verda batchjob resume`](reference/batchjob.md#verda-batchjob-resume) | Resume a paused batch-job deployment |
+| [`verda batchjob update`](reference/batchjob.md#verda-batchjob-update) | Update a serverless batch-job deployment |
+
+## Kubernetes Commands
+
+| Command | Description |
+|---------|-------------|
+| [`verda mk8s`](reference/mk8s.md) (experimental) | Manage Kubernetes clusters, node pools and kubeconfigs |
+| [`verda mk8s cluster`](reference/mk8s.md#verda-mk8s-cluster) | Manage clusters |
+| [`verda mk8s cluster create`](reference/mk8s.md#verda-mk8s-cluster-create) | Create a cluster |
+| [`verda mk8s cluster delete`](reference/mk8s.md#verda-mk8s-cluster-delete) | Delete a cluster with its node pools and kubeconfigs |
+| [`verda mk8s cluster describe`](reference/mk8s.md#verda-mk8s-cluster-describe) | Show a cluster and its node pools |
+| [`verda mk8s cluster list`](reference/mk8s.md#verda-mk8s-cluster-list) | List clusters |
+| [`verda mk8s cluster upgrade`](reference/mk8s.md#verda-mk8s-cluster-upgrade) | Upgrade a cluster to a new Kubernetes version |
+| [`verda mk8s kubeconfig`](reference/mk8s.md#verda-mk8s-kubeconfig) | Manage the kubeconfigs of a cluster |
+| [`verda mk8s kubeconfig create`](reference/mk8s.md#verda-mk8s-kubeconfig-create) | Create a kubeconfig and write it to a file |
+| [`verda mk8s kubeconfig delete`](reference/mk8s.md#verda-mk8s-kubeconfig-delete) | Delete a kubeconfig |
+| [`verda mk8s kubeconfig describe`](reference/mk8s.md#verda-mk8s-kubeconfig-describe) | Show a kubeconfig |
+| [`verda mk8s kubeconfig list`](reference/mk8s.md#verda-mk8s-kubeconfig-list) | List the kubeconfigs of a cluster |
+| [`verda mk8s kubeconfig save`](reference/mk8s.md#verda-mk8s-kubeconfig-save) | Write a ready kubeconfig to a file |
+| [`verda mk8s locations`](reference/mk8s.md#verda-mk8s-locations) | List locations enabled for managed Kubernetes |
+| [`verda mk8s node-pool`](reference/mk8s.md#verda-mk8s-node-pool) | Manage the node pools of a cluster |
+| [`verda mk8s node-pool create`](reference/mk8s.md#verda-mk8s-node-pool-create) | Create a node pool |
+| [`verda mk8s node-pool delete`](reference/mk8s.md#verda-mk8s-node-pool-delete) | Delete a node pool |
+| [`verda mk8s node-pool describe`](reference/mk8s.md#verda-mk8s-node-pool-describe) | Show a node pool |
+| [`verda mk8s node-pool list`](reference/mk8s.md#verda-mk8s-node-pool-list) | List the node pools of a cluster |
+| [`verda mk8s node-pool scale`](reference/mk8s.md#verda-mk8s-node-pool-scale) | Change the number of workers of a node pool |
 
 ## Resource Commands
 
@@ -59,6 +110,14 @@ See also: [Authentication](guides/authentication.md) · [Scripting and agent mod
 | [`verda images`](reference/images.md) | List available OS images |
 | [`verda instance-types`](reference/instance-types.md) | List the instance type catalog with specs and pricing |
 | [`verda locations`](reference/locations.md) | List available datacenter locations |
+| [`verda network`](reference/network.md) (beta) | Manage private networks |
+| [`verda network create`](reference/network.md#verda-network-create) | Create a private network |
+| [`verda network delete`](reference/network.md#verda-network-delete) | Delete a private network with its subnets |
+| [`verda network list`](reference/network.md#verda-network-list) | List private networks |
+| [`verda network subnet`](reference/network.md#verda-network-subnet) | Manage the subnets of private networks |
+| [`verda network subnet create`](reference/network.md#verda-network-subnet-create) | Create a subnet in a private network |
+| [`verda network subnet delete`](reference/network.md#verda-network-subnet-delete) | Delete a subnet |
+| [`verda network subnet list`](reference/network.md#verda-network-subnet-list) | List subnets of all networks, or of one |
 | [`verda registry`](reference/registry.md) (beta) | Manage the Verda Cloud Container Registry (vccr.io) |
 | [`verda registry configure`](reference/registry.md#verda-registry-configure) | Configure Verda Container Registry credentials |
 | [`verda registry configure-docker`](reference/registry.md#verda-registry-configure-docker) | Set up Docker/compose/helm to pull from VCR (writes ~/.docker/config.json) |

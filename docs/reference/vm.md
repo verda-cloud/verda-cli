@@ -2,7 +2,7 @@
 
 # verda vm
 
-> Verda CLI **v1.10.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage virtual machines
 
@@ -164,7 +164,9 @@ verda vm create [flags]
 # Interactive wizard
 verda vm create
 
-# From a saved template (only prompts for hostname + confirm)
+# From a saved template. When the template and flags supply instance type,
+# OS, hostname and location, this deploys with no prompt or confirmation;
+# otherwise the wizard asks for what is missing, then asks to confirm.
 verda vm create --from gpu-training
 verda vm create --from gpu-training --hostname my-vm
 

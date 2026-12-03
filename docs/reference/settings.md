@@ -2,7 +2,7 @@
 
 # verda settings
 
-> Verda CLI **v1.10.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage CLI settings
 
@@ -20,6 +20,8 @@ View and change the CLI color theme.
 
 Without arguments, opens an interactive theme selector.
 With a theme name, sets it directly.
+
+Available themes: catppuccin, catppuccin-latte, default, dracula, github-light, mono-dark, mono-light, nord, solarized-light, tokyonight
 
 **Usage**
 
