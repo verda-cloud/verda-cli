@@ -21,6 +21,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 )
 
 // --debug dumps request/response bodies; every secret-shaped value the SDK or
@@ -33,7 +35,7 @@ func TestRedactSensitiveBody_JSON(t *testing.T) {
 		"client_secret", "secret_access_key", "service_account_key",
 		"value_or_reference_to_secret", "base64_content", "docker_config_json",
 		"jupyter_token", "access_token", "refresh_token", "id_token",
-		"password", "api_key", "bearer", "authorization", "kubeconfig", "value",
+		"password", "api_key", "bearer", "authorization", "kubeconfig", "value", "script", "startup_script",
 	}
 	for _, key := range secretKeys {
 		t.Run(key, func(t *testing.T) {
@@ -82,6 +84,67 @@ func TestRedactSensitiveBody_JSON(t *testing.T) {
 			t.Errorf("compact/spaced JSON secrets leaked: %s", got)
 		}
 	})
+}
+
+func TestDebugJSONRedactsSensitiveRequests(t *testing.T) {
+	t.Parallel()
+	const secret = `sensitive-"value`
+	cases := []struct {
+		name string
+		v    any
+	}{
+		{"registry credentials", verda.CreateRegistryCredentialsRequest{Name: "keep-name", AccessToken: secret, ServiceAccountKey: secret, DockerConfigJson: secret, SecretAccessKey: secret}},
+		{"file secret", verda.CreateFileSecretRequest{Name: "keep-name", Files: []verda.FileSecretFile{{Name: "key", Base64Content: secret}}}},
+		{"environment", verda.ContainerEnvVarsRequest{ContainerName: "keep-name", Env: []verda.ContainerEnvVar{{Name: "TOKEN", ValueOrReferenceToSecret: secret}}}},
+		{"startup script", verda.CreateStartupScriptRequest{Name: "keep-name", Script: secret}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			DebugJSON(&out, true, "request", tc.v)
+			if strings.Contains(out.String(), "sensitive-") || strings.Contains(out.String(), "value\\\"") {
+				t.Errorf("secret leaked in debug output: %s", out.String())
+			}
+			if !strings.Contains(out.String(), "keep-name") || !strings.Contains(out.String(), "<redacted>") {
+				t.Errorf("missing safe context or redaction marker: %s", out.String())
+			}
+		})
+	}
+}
+
+func TestDebugTransportStartupScriptBodies(t *testing.T) {
+	t.Parallel()
+	const secret = "SCRIPT-SECRET"
+	var received string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		received = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"name":"init","script":"`+secret+`"}`)
+	}))
+	t.Cleanup(srv.Close)
+	var out bytes.Buffer
+	client := &http.Client{Transport: &debugTransport{base: http.DefaultTransport, out: &out, enabled: func() bool { return true }}}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/v1/scripts", strings.NewReader(`{"name":"init","script":"`+secret+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(received, secret) || !bytes.Contains(body, []byte(secret)) {
+		t.Fatal("transport changed the request or response body")
+	}
+	if strings.Contains(out.String(), secret) || !strings.Contains(out.String(), "<omitted: startup script endpoint>") {
+		t.Errorf("startup script not omitted from debug output: %s", out.String())
+	}
 }
 
 func TestRedactSensitiveBody_Form(t *testing.T) {
