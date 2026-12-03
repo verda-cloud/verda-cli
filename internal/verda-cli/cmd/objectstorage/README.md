@@ -284,6 +284,7 @@ Business logic:
 - **CopySource encoding**: per-component `url.PathEscape(bucket) + "/" + url.PathEscape(key)` — never escape the whole thing as one string.
 - **Sync comparison**: default is "src size differs OR src newer"; `--exact-timestamps` flips to "src size differs OR any mtime difference".
 - **Path traversal guard**: `safeJoin` on every s3-to-local download, so adversarial keys containing `../` cannot escape the destination directory.
+- **Symlinks**: recursive uploads and local-to-S3 sync validate the full filtered source tree and reject matching symlinks and other non-regular files before transferring. Recursive downloads and S3-to-local sync reject existing symlink components and confine writes to the destination directory.
 
 Wizard flow (`configure`):
 

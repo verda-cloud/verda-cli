@@ -490,9 +490,94 @@ func TestRecursiveDownloadRejectsSymlinks(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected symlink to be rejected")
 			}
-			got, err := os.ReadFile(victim)
+			got, err := os.ReadFile(victim) // #nosec G304 -- victim is under t.TempDir()
 			if err != nil || string(got) != "original" || len(tr.downloads) != 0 {
 				t.Fatalf("victim = %q, read error = %v, downloads = %d", got, err, len(tr.downloads))
+			}
+		})
+	}
+}
+
+func TestRecursiveUploadsRejectSymlinks(t *testing.T) {
+	for _, operation := range []string{"copy", "move", "sync-delete"} {
+		t.Run(operation, func(t *testing.T) {
+			tmp := t.TempDir()
+			src := filepath.Join(tmp, "src")
+			if err := os.Mkdir(src, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			outside := filepath.Join(tmp, "secret")
+			if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(src, "link")
+			before := filepath.Join(src, "a.txt")
+			after := filepath.Join(src, "z.txt")
+			for _, path := range []string{before, after} {
+				if err := os.WriteFile(path, []byte("ordinary"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(outside, link); err != nil {
+				t.Skipf("symlink unavailable: %v", err)
+			}
+			tr := &cpFakeTransporter{}
+			api := &mvFakeAPI{}
+			f := cmdutil.NewTestFactory(nil)
+			streams := cmdutil.IOStreams{Out: io.Discard, ErrOut: io.Discard}
+			payload := newCpPayload(false)
+			var err error
+			switch operation {
+			case "copy":
+				err = uploadTree(t.Context(), f, streams, tr, src, URI{Bucket: "bucket"}, &cpOptions{}, &payload)
+			case "move":
+				err = uploadMoveTree(t.Context(), f, streams, tr, src, URI{Bucket: "bucket"}, &cpOptions{}, &payload)
+			case "sync-delete":
+				restore := withFakeClient(api)
+				defer restore()
+				restoreTransport := withFakeTransporter(tr)
+				defer restoreTransport()
+				err = runSyncUpload(t.Context(), f, streams, src, URI{Bucket: "bucket"}, &syncOptions{Delete: true})
+			}
+			if err == nil || len(tr.uploads) != 0 || len(api.deleteInputs) != 0 {
+				t.Fatalf("error = %v, uploads = %d, deletes = %d", err, len(tr.uploads), len(api.deleteInputs))
+			}
+			for _, path := range []string{before, link, after} {
+				if _, err := os.Lstat(path); err != nil {
+					t.Fatalf("source entry %s was removed: %v", path, err)
+				}
+			}
+		})
+	}
+}
+
+func TestRecursiveUploadsAllowExcludedSymlinks(t *testing.T) {
+	for _, operation := range []string{"copy", "move"} {
+		t.Run(operation, func(t *testing.T) {
+			src := t.TempDir()
+			file := filepath.Join(src, "a.txt")
+			if err := os.WriteFile(file, []byte("ordinary"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(file, filepath.Join(src, "link")); err != nil {
+				t.Skipf("symlink unavailable: %v", err)
+			}
+			tr := &cpFakeTransporter{}
+			f := cmdutil.NewTestFactory(nil)
+			streams := cmdutil.IOStreams{Out: io.Discard, ErrOut: io.Discard}
+			payload := newCpPayload(false)
+			opts := &cpOptions{Exclude: []string{"link"}}
+			var err error
+			if operation == "copy" {
+				err = uploadTree(t.Context(), f, streams, tr, src, URI{Bucket: "bucket"}, opts, &payload)
+			} else {
+				err = uploadMoveTree(t.Context(), f, streams, tr, src, URI{Bucket: "bucket"}, opts, &payload)
+			}
+			if err != nil || len(tr.uploads) != 1 || aws.ToString(tr.uploads[0].Key) != "a.txt" {
+				t.Fatalf("error = %v, uploads = %d", err, len(tr.uploads))
+			}
+			if _, err := os.Lstat(filepath.Join(src, "link")); err != nil {
+				t.Fatalf("excluded symlink was removed: %v", err)
 			}
 		})
 	}

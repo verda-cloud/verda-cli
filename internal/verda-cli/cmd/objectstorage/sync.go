@@ -175,7 +175,7 @@ func runSyncUpload(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOS
 		return err
 	}
 
-	srcEntries, err := enumerateLocal(srcDir, opts.Include, opts.Exclude)
+	srcEntries, err := enumerateLocal(srcDir, opts.Include, opts.Exclude, true)
 	if err != nil {
 		return err
 	}
@@ -192,6 +192,14 @@ func runSyncUpload(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOS
 	payload.Skipped = plan.skipped
 	started := time.Now()
 	cpOpts := &cpOptions{Dryrun: opts.Dryrun, quietProgress: true}
+	if !opts.Dryrun {
+		root, err := os.OpenRoot(srcDir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		cpOpts.uploadRoot = root
+	}
 
 	// Copies: upload each planned entry.
 	for _, rel := range plan.toCopy {
@@ -248,7 +256,7 @@ func runSyncDownload(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.I
 	if err != nil {
 		return err
 	}
-	dstEntries, err := enumerateLocal(dstDir, opts.Include, opts.Exclude)
+	dstEntries, err := enumerateLocal(dstDir, opts.Include, opts.Exclude, false)
 	if err != nil {
 		return err
 	}
@@ -365,7 +373,7 @@ func runSyncCopy(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 // enumerateLocal walks root and returns one syncEntry per regular file whose
 // relative path (forward-slash form) satisfies the include/exclude filters.
 // The returned slice is sorted by Key for deterministic iteration.
-func enumerateLocal(root string, includes, excludes []string) ([]syncEntry, error) {
+func enumerateLocal(root string, includes, excludes []string, requireRegular bool) ([]syncEntry, error) {
 	var entries []syncEntry
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -385,6 +393,11 @@ func enumerateLocal(root string, includes, excludes []string) ([]syncEntry, erro
 		rel = filepath.ToSlash(rel)
 		if !matchFilters(rel, includes, excludes) {
 			return nil
+		}
+		if requireRegular {
+			if err := requireRegularEntry(d, path); err != nil {
+				return err
+			}
 		}
 		info, statErr := d.Info()
 		if statErr != nil {

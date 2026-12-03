@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"os"
 	"path/filepath"
@@ -144,6 +145,41 @@ func createRootedDownload(root *os.Root, rel string) (*os.File, error) {
 		}
 	}
 	return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+}
+
+func requireRegularEntry(entry fs.DirEntry, path string) error {
+	info, err := entry.Info()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("upload source %q is not a regular file", path)
+	}
+	return nil
+}
+
+func openRootedUpload(root *os.Root, rel string) (*os.File, error) {
+	name := filepath.FromSlash(rel)
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("upload source %q is not a regular file", rel)
+	}
+	file, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err = file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("upload source %q is not a regular file", rel)
+	}
+	return file, nil
 }
 
 // inferContentType returns override when non-empty, otherwise
