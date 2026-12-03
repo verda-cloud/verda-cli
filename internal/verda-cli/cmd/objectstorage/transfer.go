@@ -106,6 +106,46 @@ func safeJoin(root, rel string) (string, error) {
 	return absCandidate, nil
 }
 
+func openDownloadRoot(dir string) (*os.Root, error) {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(dir)
+}
+
+func createRootedDownload(root *os.Root, rel string) (*os.File, error) {
+	name := filepath.FromSlash(rel)
+	if !filepath.IsLocal(name) || name == "." {
+		return nil, fmt.Errorf("key %q would escape destination directory", rel)
+	}
+	parts := strings.Split(name, string(os.PathSeparator))
+	for i := range parts {
+		if parts[i] == ".." || parts[i] == "." || parts[i] == "" {
+			return nil, fmt.Errorf("invalid key %q", rel)
+		}
+		current := filepath.Join(parts[:i+1]...)
+		info, err := root.Lstat(current)
+		if os.IsNotExist(err) {
+			if i < len(parts)-1 {
+				if err := root.Mkdir(current, 0o750); err != nil && !os.IsExist(err) {
+					return nil, err
+				}
+			}
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("destination %q contains a symlink", current)
+		}
+		if i == len(parts)-1 && !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("destination %q is not a regular file", current)
+		}
+	}
+	return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+}
+
 // inferContentType returns override when non-empty, otherwise
 // mime.TypeByExtension(ext), falling back to application/octet-stream.
 func inferContentType(path, override string) string {

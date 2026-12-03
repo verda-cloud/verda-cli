@@ -455,6 +455,49 @@ func TestCp_RecursiveDownload_EscapeAttempt(t *testing.T) {
 	}
 }
 
+func TestRecursiveDownloadRejectsSymlinks(t *testing.T) {
+	for _, intermediate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("intermediate=%t", intermediate), func(t *testing.T) {
+			tmp := t.TempDir()
+			dst := filepath.Join(tmp, "dst")
+			outside := filepath.Join(tmp, "outside")
+			if err := os.Mkdir(dst, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			key := "file"
+			victim := outside
+			if intermediate {
+				if err := os.Mkdir(outside, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				key = "link/file"
+				victim = filepath.Join(outside, "file")
+			}
+			if err := os.WriteFile(victim, []byte("original"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(dst, "file")
+			if intermediate {
+				link = filepath.Join(dst, "link")
+			}
+			if err := os.Symlink(outside, link); err != nil {
+				t.Skipf("symlink unavailable: %v", err)
+			}
+			api := &cpFakeAPI{listObjectsPages: []*s3.ListObjectsV2Output{{Contents: []s3types.Object{{Key: aws.String(key)}}}}}
+			tr := &cpFakeTransporter{downloadWrite: []byte("changed")}
+			payload := newCpPayload(false)
+			err := downloadTree(t.Context(), cmdutil.NewTestFactory(nil), cmdutil.IOStreams{Out: io.Discard, ErrOut: io.Discard}, api, tr, URI{Bucket: "bucket"}, dst, &cpOptions{}, &payload)
+			if err == nil {
+				t.Fatal("expected symlink to be rejected")
+			}
+			got, err := os.ReadFile(victim)
+			if err != nil || string(got) != "original" || len(tr.downloads) != 0 {
+				t.Fatalf("victim = %q, read error = %v, downloads = %d", got, err, len(tr.downloads))
+			}
+		})
+	}
+}
+
 // TestCp_RecursiveS3ToS3 exercises copyTree: every listed key under the source
 // prefix is copied to the destination prefix with its relative path preserved,
 // and --exclude is honored against the relative key.

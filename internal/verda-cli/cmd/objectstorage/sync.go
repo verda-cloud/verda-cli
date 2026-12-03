@@ -259,6 +259,14 @@ func runSyncDownload(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.I
 	payload.Skipped = plan.skipped
 	started := time.Now()
 	cpOpts := &cpOptions{Dryrun: opts.Dryrun}
+	if !opts.Dryrun {
+		root, err := openDownloadRoot(dstDir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		cpOpts.downloadRoot = root
+	}
 
 	for _, rel := range plan.toCopy {
 		key := joinKey(src.Key, rel)

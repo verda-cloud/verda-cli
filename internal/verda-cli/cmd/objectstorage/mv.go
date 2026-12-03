@@ -282,6 +282,16 @@ func downloadMoveTree(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.
 	if err != nil {
 		return err
 	}
+	if !opts.Dryrun {
+		root, err := openDownloadRoot(dstDir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		copyOpts := *opts
+		copyOpts.downloadRoot = root
+		opts = &copyOpts
+	}
 	for _, k := range keys {
 		rel := relKey(src.Key, k)
 		if !matchFilters(rel, opts.Include, opts.Exclude) {

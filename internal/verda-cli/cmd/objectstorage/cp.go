@@ -88,6 +88,7 @@ type cpOptions struct {
 	// quietProgress suppresses the per-file live progress line. Set by sync
 	// (many files) and other batch callers that render their own output.
 	quietProgress bool
+	downloadRoot  *os.Root
 }
 
 // transferEntry is the structured shape for a single completed (or previewed)
@@ -644,6 +645,16 @@ func downloadTree(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 	if err != nil {
 		return err
 	}
+	if !opts.Dryrun {
+		root, err := openDownloadRoot(dstDir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		copyOpts := *opts
+		copyOpts.downloadRoot = root
+		opts = &copyOpts
+	}
 	for _, k := range keys {
 		rel := relKey(src.Key, k)
 		if !matchFilters(rel, opts.Include, opts.Exclude) {
@@ -676,11 +687,16 @@ func downloadOne(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		return nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(localPath), 0o750); err != nil {
-		return err
+	var file *os.File
+	var err error
+	if opts.downloadRoot != nil {
+		file, err = createRootedDownload(opts.downloadRoot, rel)
+	} else {
+		if err = os.MkdirAll(filepath.Dir(localPath), 0o750); err != nil {
+			return err
+		}
+		file, err = os.Create(localPath) //nolint:gosec // user-supplied path is intentional
 	}
-
-	file, err := os.Create(localPath) //nolint:gosec // user-supplied path is intentional
 	if err != nil {
 		return err
 	}
@@ -711,7 +727,11 @@ func downloadOne(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		err = closeErr
 	}
 	if err != nil {
-		_ = os.Remove(localPath)
+		if opts.downloadRoot != nil {
+			_ = opts.downloadRoot.Remove(filepath.FromSlash(rel))
+		} else {
+			_ = os.Remove(localPath)
+		}
 		return translateError(err)
 	}
 
