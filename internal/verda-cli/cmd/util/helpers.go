@@ -15,6 +15,7 @@
 package util
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -119,10 +120,13 @@ func DebugJSON(w io.Writer, debug bool, label string, v any) {
 	if !debug {
 		return
 	}
-	enc := json.NewEncoder(w)
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
 	enc.SetIndent("", "  ")
 	_, _ = fmt.Fprintf(w, "DEBUG: %s\n", label)
-	_ = enc.Encode(v)
+	if err := enc.Encode(v); err == nil {
+		_, _ = io.WriteString(w, redactSensitiveJSON(body.String()))
+	}
 	_, _ = fmt.Fprintln(w)
 }
 
