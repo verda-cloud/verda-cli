@@ -1,6 +1,9 @@
 # Changelog
 
 
+## [Unreleased]
+- [`fd7f0af`] Redact sensitive values from debug logs
+
 ## [v1.11.0] - 2026-12-03
 - [`c6da190`] Fix(object-storage): match rm filters against the relative key
 - [`6b9ddfd`] Docs: correct wrong help text and state the real auth precedence
