@@ -910,6 +910,7 @@ func listAllKeys(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		keys  []string
 		token *string
 	)
+	seen := make(map[string]struct{})
 	for {
 		in := &s3.ListObjectsV2Input{Bucket: aws.String(uri.Bucket)}
 		if uri.Key != "" {
@@ -928,10 +929,13 @@ func listAllKeys(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		for i := range out.Contents {
 			keys = append(keys, aws.ToString(out.Contents[i].Key))
 		}
-		if !aws.ToBool(out.IsTruncated) || out.NextContinuationToken == nil || *out.NextContinuationToken == "" {
+		token, err = nextObjectPage(out, seen)
+		if err != nil {
+			return nil, err
+		}
+		if token == nil {
 			break
 		}
-		token = out.NextContinuationToken
 	}
 	return keys, nil
 }

@@ -280,7 +280,7 @@ Business logic:
 - **Credential resolution**: per-invocation flags > profile keys (`verda_s3_*`) > `DefaultEndpoint` fallback for endpoint
 - **Filter matching**: `filepath.Match` against the relative path (not basename). `*` does not cross `/`. Shared `matchFilters` lives in `rm.go`.
 - **Batching**: `DeleteObjects` in groups of 1000 (`maxDeleteBatch` in `rb.go`) for `rm --recursive` and `rb --force`.
-- **Pagination**: `ContinuationToken` loop for every `ListObjectsV2`, with a defensive break if a server returns `IsTruncated=true` but an empty `NextContinuationToken`.
+- **Pagination**: sync and recursive copy/move reject incomplete listings when a truncated response has a missing or repeated continuation token. Sync does not begin transfers or deletion until both inventories are complete.
 - **CopySource encoding**: per-component `url.PathEscape(bucket) + "/" + url.PathEscape(key)` — never escape the whole thing as one string.
 - **Sync comparison**: default is "src size differs OR src newer"; `--exact-timestamps` flips to "src size differs OR any mtime difference".
 - **Path traversal guard**: `safeJoin` on every s3-to-local download, so adversarial keys containing `../` cannot escape the destination directory.

@@ -67,6 +67,73 @@ func sortedDownloadKeys(dl []*s3.GetObjectInput) []string {
 	return out
 }
 
+func TestSyncIncompleteSourceDoesNotDelete(t *testing.T) {
+	for _, destination := range []string{"local", "s3"} {
+		t.Run(destination, func(t *testing.T) {
+			page := &s3.ListObjectsV2Output{IsTruncated: aws.Bool(true)}
+			api := &syncDualAPI{pagesByBucket: map[string]*s3.ListObjectsV2Output{
+				"source":      page,
+				"destination": {Contents: []s3types.Object{{Key: aws.String("keep")}}},
+			}}
+			restore := withFakeClient(api)
+			defer restore()
+			tr := &cpFakeTransporter{}
+			restoreTransport := withFakeTransporter(tr)
+			defer restoreTransport()
+			f := cmdutil.NewTestFactory(nil)
+			streams := cmdutil.IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}
+			var err error
+			if destination == "local" {
+				dir := t.TempDir()
+				victim := filepath.Join(dir, "keep")
+				if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				err = runSyncDownload(t.Context(), f, streams, URI{Bucket: "source"}, dir, &syncOptions{Delete: true})
+				got, readErr := os.ReadFile(victim) // #nosec G304 -- victim is under t.TempDir()
+				if readErr != nil || string(got) != "keep" {
+					t.Fatalf("destination file changed: %q, %v", got, readErr)
+				}
+			} else {
+				err = runSyncCopy(t.Context(), f, streams, URI{Bucket: "source"}, URI{Bucket: "destination"}, &syncOptions{Delete: true})
+			}
+			if err == nil || !strings.Contains(err.Error(), "incomplete object listing") {
+				t.Fatalf("expected incomplete listing error, got %v", err)
+			}
+			if len(api.deleteInputs) != 0 || len(api.copyInputs) != 0 || len(tr.downloads) != 0 {
+				t.Fatal("incomplete inventory caused a transfer or deletion")
+			}
+		})
+	}
+}
+
+func TestObjectListingRejectsRepeatedContinuationToken(t *testing.T) {
+	api := &syncDualAPI{pagesByBucket: map[string]*s3.ListObjectsV2Output{
+		"bucket": {IsTruncated: aws.Bool(true), NextContinuationToken: aws.String("same")},
+	}}
+	f := cmdutil.NewTestFactory(nil)
+	streams := cmdutil.IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}
+	if _, err := enumerateS3(t.Context(), f, streams, api, "bucket", "", nil, nil); err == nil || !strings.Contains(err.Error(), "repeated") {
+		t.Fatalf("expected repeated token error, got %v", err)
+	}
+	if _, err := listAllKeys(t.Context(), f, streams, api, URI{Bucket: "bucket"}); err == nil || !strings.Contains(err.Error(), "repeated") {
+		t.Fatalf("expected repeated token error from recursive listing, got %v", err)
+	}
+}
+
+func TestRecursiveListingRejectsMissingContinuationToken(t *testing.T) {
+	for _, token := range []*string{nil, aws.String("")} {
+		api := &syncDualAPI{pagesByBucket: map[string]*s3.ListObjectsV2Output{
+			"bucket": {IsTruncated: aws.Bool(true), NextContinuationToken: token},
+		}}
+		f := cmdutil.NewTestFactory(nil)
+		streams := cmdutil.IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}
+		if _, err := listAllKeys(t.Context(), f, streams, api, URI{Bucket: "bucket"}); err == nil || !strings.Contains(err.Error(), "incomplete object listing") {
+			t.Fatalf("expected incomplete listing error, got %v", err)
+		}
+	}
+}
+
 func TestSync_LocalToS3_CopiesNewAndUpdated(t *testing.T) {
 	// no t.Parallel — clientBuilder/transporterBuilder mutation
 	tmp := t.TempDir()
