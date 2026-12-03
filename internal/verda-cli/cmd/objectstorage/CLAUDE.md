@@ -75,6 +75,9 @@ Used by `cp`, `mv`, `rm`, `sync`. Shared helper `matchFilters` lives in `rm.go`:
 ### Path traversal protection
 `safeJoin(root, rel string) (string, error)` in `transfer.go` resolves both sides to absolute paths and rejects any `rel` that would escape `root`. Used by every download path (`sync` s3->local, `cp --recursive` s3->local) so that adversarial bucket keys containing `../` cannot overwrite files outside the destination.
 
+Recursive downloads and S3-to-local sync open the destination with `os.Root` and reject existing symlink components before writing. Recursive uploads and local-to-S3 sync reject matching symlinks and other non-regular entries; `os.Root` confines file opens to the source directory even if a path changes during the transfer. A rejected sync source aborts before `--delete`.
+Recursive upload copy and move validate the whole filtered source tree before transferring any file; later filesystem or transfer failures can still leave a partially completed operation.
+
 ### Output gating
 Every per-file human line (`uploaded`, `downloaded`, `copied`, `moved`, `deleted`) is gated on `!isStructured(f.OutputFormat())`. Structured formats (`json`, `yaml`) emit a single complete payload at the end via `cmdutil.WriteStructured`. Never mix progress lines with JSON output.
 

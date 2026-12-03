@@ -17,7 +17,6 @@ package objectstorage
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -181,24 +180,27 @@ func runUploadMv(ctx context.Context, cmd *cobra.Command, f cmdutil.Factory, ioS
 // successful upload the local source is removed; failed transfers leave the
 // source untouched.
 func uploadMoveTree(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, tr Transporter, srcDir string, dst URI, opts *cpOptions, payload *cpPayload) error {
-	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
+	root, err := os.OpenRoot(srcDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	copyOpts := *opts
+	copyOpts.uploadRoot = root
+	opts = &copyOpts
+	entries, err := enumerateLocal(srcDir, opts.Include, opts.Exclude, true)
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		rel := entries[i].Key
+		path := filepath.Join(srcDir, filepath.FromSlash(rel))
+		key := joinKey(dst.Key, rel)
+		if err := uploadMoveOne(ctx, f, ioStreams, tr, path, URI{Bucket: dst.Bucket, Key: key}, rel, opts, payload); err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, relErr := filepath.Rel(srcDir, path)
-		if relErr != nil {
-			return relErr
-		}
-		rel = filepath.ToSlash(rel)
-		if !matchFilters(rel, opts.Include, opts.Exclude) {
-			return nil
-		}
-		key := joinKey(dst.Key, rel)
-		return uploadMoveOne(ctx, f, ioStreams, tr, path, URI{Bucket: dst.Bucket, Key: key}, rel, opts, payload)
-	})
+	}
+	return nil
 }
 
 // uploadMoveOne performs a single-file upload-move: upload via uploadOne,
@@ -230,7 +232,11 @@ func uploadMoveOne(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOS
 		return err
 	}
 	// Remove the local source now that the upload succeeded.
-	if err := os.Remove(localPath); err != nil {
+	remove := func() error { return os.Remove(localPath) }
+	if opts.uploadRoot != nil {
+		remove = func() error { return opts.uploadRoot.Remove(filepath.FromSlash(rel)) }
+	}
+	if err := remove(); err != nil {
 		return fmt.Errorf("remove source after upload: %w", err)
 	}
 
@@ -281,6 +287,16 @@ func downloadMoveTree(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.
 	listCancel()
 	if err != nil {
 		return err
+	}
+	if !opts.Dryrun {
+		root, err := openDownloadRoot(dstDir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		copyOpts := *opts
+		copyOpts.downloadRoot = root
+		opts = &copyOpts
 	}
 	for _, k := range keys {
 		rel := relKey(src.Key, k)

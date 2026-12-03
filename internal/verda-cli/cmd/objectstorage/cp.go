@@ -18,7 +18,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -88,6 +87,8 @@ type cpOptions struct {
 	// quietProgress suppresses the per-file live progress line. Set by sync
 	// (many files) and other batch callers that render their own output.
 	quietProgress bool
+	downloadRoot  *os.Root
+	uploadRoot    *os.Root
 }
 
 // transferEntry is the structured shape for a single completed (or previewed)
@@ -414,24 +415,27 @@ func announceResume(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IO
 
 // uploadTree walks srcDir and uploads every regular file matching the filters.
 func uploadTree(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, tr Transporter, srcDir string, dst URI, opts *cpOptions, payload *cpPayload) error {
-	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
+	root, err := os.OpenRoot(srcDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	copyOpts := *opts
+	copyOpts.uploadRoot = root
+	opts = &copyOpts
+	entries, err := enumerateLocal(srcDir, opts.Include, opts.Exclude, true)
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		rel := entries[i].Key
+		localPath := filepath.Join(srcDir, filepath.FromSlash(rel))
+		key := joinKey(dst.Key, rel)
+		if err := uploadOne(ctx, f, ioStreams, tr, localPath, URI{Bucket: dst.Bucket, Key: key}, rel, opts, payload); err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, relErr := filepath.Rel(srcDir, path)
-		if relErr != nil {
-			return relErr
-		}
-		rel = filepath.ToSlash(rel)
-		if !matchFilters(rel, opts.Include, opts.Exclude) {
-			return nil
-		}
-		key := joinKey(dst.Key, rel)
-		return uploadOne(ctx, f, ioStreams, tr, path, URI{Bucket: dst.Bucket, Key: key}, rel, opts, payload)
-	})
+	}
+	return nil
 }
 
 // uploadOne uploads a single local file (or records a dryrun entry).
@@ -450,7 +454,13 @@ func uploadOne(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStrea
 		return nil
 	}
 
-	file, err := os.Open(localPath) //nolint:gosec // user-supplied path is intentional
+	var file *os.File
+	var err error
+	if opts.uploadRoot != nil {
+		file, err = openRootedUpload(opts.uploadRoot, rel)
+	} else {
+		file, err = os.Open(localPath) //nolint:gosec // user-supplied path is intentional
+	}
 	if err != nil {
 		return err
 	}
@@ -644,6 +654,16 @@ func downloadTree(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 	if err != nil {
 		return err
 	}
+	if !opts.Dryrun {
+		root, err := openDownloadRoot(dstDir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		copyOpts := *opts
+		copyOpts.downloadRoot = root
+		opts = &copyOpts
+	}
 	for _, k := range keys {
 		rel := relKey(src.Key, k)
 		if !matchFilters(rel, opts.Include, opts.Exclude) {
@@ -676,11 +696,16 @@ func downloadOne(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		return nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(localPath), 0o750); err != nil {
-		return err
+	var file *os.File
+	var err error
+	if opts.downloadRoot != nil {
+		file, err = createRootedDownload(opts.downloadRoot, rel)
+	} else {
+		if err := os.MkdirAll(filepath.Dir(localPath), 0o750); err != nil {
+			return err
+		}
+		file, err = os.Create(localPath) //nolint:gosec // user-supplied path is intentional
 	}
-
-	file, err := os.Create(localPath) //nolint:gosec // user-supplied path is intentional
 	if err != nil {
 		return err
 	}
@@ -711,7 +736,11 @@ func downloadOne(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		err = closeErr
 	}
 	if err != nil {
-		_ = os.Remove(localPath)
+		if opts.downloadRoot != nil {
+			_ = opts.downloadRoot.Remove(filepath.FromSlash(rel))
+		} else {
+			_ = os.Remove(localPath)
+		}
 		return translateError(err)
 	}
 
