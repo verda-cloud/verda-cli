@@ -3,6 +3,7 @@
 
 ## [Unreleased]
 - [`fd7f0af`] Redact sensitive values from debug logs
+- [`2324e6e`] Protect recursive object transfers from unsafe symlinks
 
 ## [v1.11.0] - 2026-12-03
 - [`c6da190`] Fix(object-storage): match rm filters against the relative key
