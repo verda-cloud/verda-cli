@@ -260,7 +260,7 @@ func (r *setupRun) resolveInputs(args []string) (ok bool, err error) {
 
 // checkReady: interactive runs skip agents that are not ready; otherwise it is an error.
 func (r *setupRun) checkReady() (ok bool, err error) {
-	ready := r.agents[:0:0]
+	ready := make([]*agentDef, 0, len(r.agents))
 	for _, d := range r.agents {
 		if d.ready == nil {
 			ready = append(ready, d)
