@@ -106,7 +106,7 @@ func removeFileIfExists(path string) error {
 // ensureMode tightens a file whose content is already right, e.g. a secret
 // file a no-op re-run does not rewrite. Windows has no Unix modes to repair.
 func ensureMode(path string, mode fs.FileMode) error {
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == goosWindows {
 		return nil
 	}
 	path = resolveWritePath(path)

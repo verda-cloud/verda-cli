@@ -23,7 +23,8 @@ import (
 )
 
 const (
-	goosDarwin = "darwin"
+	goosDarwin  = "darwin"
+	goosWindows = "windows"
 	// kimiDesktopNote marks a Kimi Code found only through its desktop app.
 	kimiDesktopNote = "installed (Kimi Code Desktop)"
 )
@@ -47,7 +48,7 @@ func kimiDesktopDir(env *hostEnv) string {
 	switch env.GOOS {
 	case goosDarwin:
 		return filepath.Join(env.Home, "Library", "Application Support", "kimi-code-app")
-	case "windows":
+	case goosWindows:
 		if appData := env.Getenv("APPDATA"); appData != "" {
 			return filepath.Join(appData, "kimi-code-app")
 		}

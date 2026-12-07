@@ -26,7 +26,7 @@ import (
 
 func skipWithoutUnixPerms(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+	if runtime.GOOS == goosWindows || os.Geteuid() == 0 {
 		t.Skip("needs Unix permissions enforced")
 	}
 }
@@ -46,7 +46,7 @@ func readOnlyDir(t *testing.T, dir string) (restore func()) {
 // world-readable before, and a no-op re-run must repair a loosened mode.
 func TestSetupKimiConfigIsSecret(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == goosWindows {
 		t.Skip("Unix modes")
 	}
 	api, h := newFakeAPI(), newTestHost(t)

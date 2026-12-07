@@ -774,7 +774,7 @@ func TestKimiDesktopDetection(t *testing.T) {
 	}
 
 	w := newTestHost(t)
-	w.env.GOOS = "windows"
+	w.env.GOOS = goosWindows
 	w.vars["APPDATA"] = w.path("AppData/Roaming")
 	if err := os.MkdirAll(filepath.Join(w.vars["APPDATA"], "kimi-code-app"), 0o700); err != nil {
 		t.Fatal(err)
