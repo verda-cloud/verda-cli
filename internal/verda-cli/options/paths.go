@@ -15,10 +15,13 @@
 package options
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"gopkg.in/ini.v1"
 )
 
 const (
@@ -107,4 +110,50 @@ func MkdirSecure(dir string) error {
 		_ = os.Chmod(dir, 0o700) //nolint:gosec // 0700 is correct for a config directory
 	}
 	return nil
+}
+
+// writeFileAtomicSecure replaces path with data through a 0600 temp file in
+// the same directory, so a failed or interrupted write leaves the old file
+// whole. A symlinked path keeps its link and the target is replaced.
+func writeFileAtomicSecure(path string, data []byte) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if runtime.GOOS != windowsOS {
+		if err := tmp.Chmod(0o600); err != nil {
+			_ = tmp.Close()
+			return fmt.Errorf("cannot set permissions on %s: %w", path, err)
+		}
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	return nil
+}
+
+// saveINISecure writes cfg to path atomically with 0600 permissions.
+func saveINISecure(cfg *ini.File, path string) error {
+	var buf bytes.Buffer
+	if _, err := cfg.WriteTo(&buf); err != nil {
+		return err
+	}
+	return writeFileAtomicSecure(path, buf.Bytes())
 }

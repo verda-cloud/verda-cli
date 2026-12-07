@@ -79,7 +79,7 @@ label, models, base URL, files touched (with backup path).
 - `inference.go` -- group, `callAPI` (timeout + spinner), `writeStructured` (YAML via JSON round-trip), base URL.
 - `models.go`, `subscriptions.go`, `keys.go`, `usage.go` (usage + limits) -- API commands.
 - `setup.go` / `setup_output.go` / `remove.go` -- orchestration: resolve → plan (read-only) → confirm → apply.
-- `agents.go` -- agent registry, `fileChange`, `applyChanges` (backup once, atomic writes).
+- `agents.go` -- agent registry, `fileChange`, `applyChanges` (backup once, atomic writes, rollback via `fileUndo`), `cleanPatched` (remove restores the backup).
 - `claude.go`, `opencode.go`, `pi.go`, `kimi.go`, `experimental.go` (codex) -- per-agent writers.
 - `clikey.go` -- the verda profile's own inference key.
 - `jsonc.go` (hujson AST edits), `tomledit.go` (text-level TOML table cut/insert), `rcblock.go`, `state.go`, `fsutil.go`, `env.go` (`hostEnv`, injectable).

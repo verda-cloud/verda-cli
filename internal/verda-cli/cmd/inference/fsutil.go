@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 const backupSuffix = ".verda-bak"
@@ -100,4 +101,59 @@ func removeFileIfExists(path string) error {
 		return err
 	}
 	return nil
+}
+
+// ensureMode tightens a file whose content is already right, e.g. a secret
+// file a no-op re-run does not rewrite. Windows has no Unix modes to repair.
+func ensureMode(path string, mode fs.FileMode) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	path = resolveWritePath(path)
+	st, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if st.Mode().Perm() == mode {
+		return nil
+	}
+	return os.Chmod(path, mode)
+}
+
+// fileUndo puts back files a failed apply already changed, newest first.
+type fileUndo []func() error
+
+// change runs mutate on path and, only if it succeeds, records how to put
+// path's previous bytes and mode (or its absence) back. A failed mutation
+// leaves the file as it was (writes are atomic), so it needs no undo.
+func (u *fileUndo) change(path string, mutate func() error) error {
+	path = resolveWritePath(path)
+	data, exists, err := readFileIfExists(path)
+	if err != nil {
+		return err
+	}
+	undo := func() error { return removeFileIfExists(path) }
+	if exists {
+		st, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		mode := st.Mode().Perm()
+		undo = func() error { return writeFileAtomic(path, data, mode, true) }
+	}
+	if err := mutate(); err != nil {
+		return err
+	}
+	*u = append(*u, undo)
+	return nil
+}
+
+func (u fileUndo) rollback() error {
+	var errs []error
+	for i := len(u) - 1; i >= 0; i-- {
+		if err := u[i](); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

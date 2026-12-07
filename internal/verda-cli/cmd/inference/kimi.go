@@ -127,9 +127,13 @@ func writeKimi(c *agentContext) ([]fileChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	if hasTOMLTables(old, kimiOwns) {
+		c.warnReplaced(agentKimi, `[providers.verda]/[models."verda/*"]`, path, exists)
+	}
+	// Secret: the key is inline, so the config is 0600 even if it was not before.
 	return []fileChange{{
 		Path: path, Kind: fileKindPatched, Old: old, Exists: exists, New: out,
-		Mode: 0o600, Created: c.created(path, exists),
+		Mode: 0o600, Secret: true, Created: c.created(path, exists),
 	}}, nil
 }
 
@@ -138,19 +142,13 @@ func cleanKimi(c *agentContext) ([]fileChange, error) {
 }
 
 func cleanTOML(c *agentContext, path string, owns func([]string) bool) ([]fileChange, error) {
-	old, exists, err := readFileIfExists(path)
-	if err != nil || !exists {
-		return nil, err
-	}
-	out, err := editTOMLFile(path, old, owns, "")
-	if err != nil {
-		return nil, err
-	}
-	ch := fileChange{Path: path, Kind: fileKindPatched, Old: old, Exists: true, New: out, Mode: 0o600}
-	if c.created(path, true) && strings.TrimSpace(string(out)) == "" {
-		ch.Delete = true
-	}
-	return []fileChange{ch}, nil
+	return cleanPatched(c, path, func(data []byte) ([]byte, error) {
+		return editTOMLFile(path, data, owns, "")
+	}, func(out []byte) bool { return strings.TrimSpace(string(out)) == "" })
+}
+
+func hasTOMLTables(data []byte, owns func([]string) bool) bool {
+	return replaceTOMLTables(string(data), owns, "") != string(data)
 }
 
 func kimiKey(c *agentContext) (string, error) {

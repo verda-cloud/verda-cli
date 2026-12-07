@@ -58,6 +58,9 @@ func writeCodex(c *agentContext) ([]fileChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	if hasTOMLTables(old, codexOwns) {
+		c.warnReplaced(agentCodex, "[model_providers.verda]", path, exists)
+	}
 	m := c.primaryModel()
 	kvs := []tomlKV{{"model_provider", providerID}, {"model", m.EndpointModel}}
 	if m.ContextLength != nil {

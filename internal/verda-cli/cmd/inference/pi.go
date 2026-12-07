@@ -16,6 +16,7 @@ package inference
 
 import (
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -71,6 +72,9 @@ func writePi(c *agentContext) ([]fileChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	if jsoncHasPath(doc, piProviderPath...) {
+		c.warnReplaced(agentPi, strings.Join(piProviderPath, "."), path, exists)
+	}
 	p := piProvider{Name: "Verda", BaseURL: c.openAIBaseURL(), API: "openai-completions", APIKey: "!cat " + keyPath}
 	for i := range c.models {
 		m := &c.models[i]
@@ -87,21 +91,14 @@ func writePi(c *agentContext) ([]fileChange, error) {
 
 func cleanPi(c *agentContext) ([]fileChange, error) {
 	path := piModelsPath(c.env)
-	old, exists, err := readFileIfExists(path)
-	if err != nil || !exists {
-		return nil, err
-	}
-	doc, err := parseJSONC(path, old)
-	if err != nil {
-		return nil, err
-	}
-	removeJSONCPath(doc, piProviderPath)
-	out := doc.Pack()
-	ch := fileChange{Path: path, Kind: fileKindPatched, Old: old, Exists: true, New: out, Mode: 0o600}
-	if c.created(path, true) && string(out) == piSkeleton {
-		ch.Delete = true
-	}
-	return []fileChange{ch}, nil
+	return cleanPatched(c, path, func(data []byte) ([]byte, error) {
+		doc, err := parseJSONC(path, data)
+		if err != nil {
+			return nil, err
+		}
+		removeJSONCPath(doc, piProviderPath)
+		return doc.Pack(), nil
+	}, func(out []byte) bool { return string(out) == piSkeleton })
 }
 
 func piHints(c *agentContext) []string {

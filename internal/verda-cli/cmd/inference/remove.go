@@ -16,6 +16,7 @@ package inference
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -94,7 +95,7 @@ func runRemove(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	if err != nil || len(defs) == 0 {
 		return err
 	}
-	plans, err := planRemove(env, state, profile, defs)
+	plans, planWarnings, err := planRemove(env, state, profile, defs)
 	if err != nil {
 		return err
 	}
@@ -102,7 +103,7 @@ func runRemove(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	if err != nil {
 		return err
 	}
-	res := &removeResult{DryRun: opts.DryRun, Profile: profile, Shell: shell}
+	res := &removeResult{DryRun: opts.DryRun, Profile: profile, Shell: shell, Warnings: planWarnings}
 	if opts.DryRun {
 		res.Agents = removeResults(plans)
 		return writeRemoveResult(f, ioStreams, env, res)
@@ -113,7 +114,7 @@ func runRemove(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		}
 	}
 	deleted, warnings, err := applyRemove(cmd.Context(), f, ioStreams, env, state, profile, plans)
-	res.Warnings = warnings
+	res.Warnings = append(res.Warnings, warnings...)
 	if err != nil {
 		return err
 	}
@@ -172,21 +173,22 @@ func pickSetUpAgents(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.I
 	return defs, nil
 }
 
-func planRemove(env *hostEnv, state *agentsState, profile string, defs []*agentDef) ([]*removePlan, error) {
-	plans := make([]*removePlan, 0, len(defs))
+func planRemove(env *hostEnv, state *agentsState, profile string, defs []*agentDef) (plans []*removePlan, warnings []string, _ error) {
+	plans = make([]*removePlan, 0, len(defs))
+	warn := func(msg string) { warnings = append(warnings, msg) }
 	for _, d := range defs {
 		if owner := state.owner(d.Name); owner != "" && owner != profile {
-			return nil, cmdutil.NewValidationError(argAgent, fmt.Sprintf(
+			return nil, nil, cmdutil.NewValidationError(argAgent, fmt.Sprintf(
 				"%s was set up for profile %q; run `verda --auth.profile %s inference remove %s`", d.Name, owner, owner, d.Name))
 		}
 		rec := state.agent(profile, d.Name)
-		changes, err := d.cleanChanges(&agentContext{env: env, prev: rec})
+		changes, err := d.cleanChanges(&agentContext{env: env, prev: rec, warn: warn})
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", d.Name, err)
+			return nil, nil, fmt.Errorf("%s: %w", d.Name, err)
 		}
 		plans = append(plans, &removePlan{def: d, rec: rec, changes: append(changes, strayOwnedFiles(rec, changes)...)})
 	}
-	return plans, nil
+	return plans, warnings, nil
 }
 
 // strayOwnedFiles: files setup created at paths the current env no longer
@@ -241,8 +243,8 @@ func applyRemove(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 ) (deleted map[string]bool, warnings []string, _ error) {
 	deleted = map[string]bool{}
 	for _, p := range plans {
-		if _, err := applyChanges(p.changes, p.rec); err != nil {
-			return deleted, warnings, fmt.Errorf("%s: %w", p.def.Name, err)
+		if _, undo, err := applyChanges(p.changes, p.rec); err != nil {
+			return deleted, warnings, fmt.Errorf("%s: %w", p.def.Name, errors.Join(err, undo.rollback()))
 		}
 		if p.rec != nil && p.rec.KeyID != "" {
 			ok, warn := deleteAgentKey(ctx, f, ioStreams, p.rec.KeyID)

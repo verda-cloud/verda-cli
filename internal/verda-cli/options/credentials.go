@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"gopkg.in/ini.v1"
@@ -131,7 +130,8 @@ func profileNotFoundError(cfg *ini.File, profile, path string) error {
 }
 
 // WriteInferenceKeyToProfile stores the inference API key in [profile],
-// keeping every other key and section; the file is 0600 on Unix.
+// keeping every other key and section. The file is replaced atomically and is
+// 0600 on Unix, so a failed write never truncates the other profiles.
 func WriteInferenceKeyToProfile(path, profile, key, keyID string) error {
 	cfg := ini.Empty()
 	if _, err := os.Stat(path); err == nil {
@@ -147,14 +147,8 @@ func WriteInferenceKeyToProfile(path, profile, key, keyID string) error {
 	}
 	section.Key("verda_inference_api_key").SetValue(key)
 	section.Key("verda_inference_api_key_id").SetValue(keyID)
-	if _, err := EnsureVerdaDir(); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := cfg.SaveTo(path); err != nil {
-		return err
-	}
-	if runtime.GOOS != windowsOS {
-		_ = os.Chmod(path, 0o600)
-	}
-	return nil
+	return saveINISecure(cfg, path)
 }

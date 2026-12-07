@@ -195,7 +195,12 @@ type shellResult struct {
 	Aliases []string `json:"aliases"`
 }
 
-func (r *setupRun) warn(msg string) { r.warnings = append(r.warnings, msg) }
+// warn dedupes: agent writers run once to plan and again to apply.
+func (r *setupRun) warn(msg string) {
+	if !slices.Contains(r.warnings, msg) {
+		r.warnings = append(r.warnings, msg)
+	}
+}
 
 func (r *setupRun) run(args []string) error {
 	if ok, err := r.resolveInputs(args); err != nil || !ok {
@@ -688,29 +693,50 @@ func (r *setupRun) applyAgent(ctx context.Context, p *agentPlan) error {
 	p.actx.key = key
 	changes, err := p.def.changes(p.actx)
 	var recs []fileRecord
+	var undo fileUndo
 	if err == nil {
-		recs, err = applyChanges(changes, p.prev)
+		recs, undo, err = applyChanges(changes, p.prev)
+	}
+	if err == nil {
+		rec := &agentRecord{KeyID: keyID, KeyLabel: p.label, Models: modelCodes(r.models), BaseURL: r.baseURL, Files: recs}
+		// A no-op re-run keeps the old timestamp, so the state file stays byte-identical too.
+		if rec.UpdatedAt = time.Now().UTC(); p.prev != nil && p.prev.sameAs(rec) {
+			rec.UpdatedAt = p.prev.UpdatedAt
+		}
+		r.state.setAgent(r.profile, p.def.Name, rec)
+		err = saveState(r.env.statePath(), r.state)
 	}
 	if err != nil {
-		if created != nil {
-			r.deleteKey(ctx, created.ID)
-		}
-		return err
+		return r.abortAgent(ctx, p, created, undo, err)
 	}
 	p.changes = changes
-	rec := &agentRecord{KeyID: keyID, KeyLabel: p.label, Models: modelCodes(r.models), BaseURL: r.baseURL, Files: recs}
-	// A no-op re-run keeps the old timestamp, so the state file stays byte-identical too.
-	if rec.UpdatedAt = time.Now().UTC(); p.prev != nil && p.prev.sameAs(rec) {
-		rec.UpdatedAt = p.prev.UpdatedAt
-	}
-	r.state.setAgent(r.profile, p.def.Name, rec)
-	if err := saveState(r.env.statePath(), r.state); err != nil {
-		return err
-	}
 	if p.oldKeyID != "" && p.oldKeyID != keyID {
 		r.deleteKey(ctx, p.oldKeyID)
 	}
 	return nil
+}
+
+// abortAgent puts the agent's files and state record back as they were, so
+// they keep using the old key, then deletes the key this run created. If the
+// files cannot be put back, the new key is kept: a file may still use it.
+func (r *setupRun) abortAgent(ctx context.Context, p *agentPlan, created *verda.CreatedInferenceAPIKey, undo fileUndo, cause error) error {
+	if p.prev != nil {
+		r.state.setAgent(r.profile, p.def.Name, p.prev)
+	} else {
+		r.state.removeAgent(r.profile, p.def.Name)
+	}
+	if rbErr := undo.rollback(); rbErr != nil {
+		err := errors.Join(cause, fmt.Errorf("restoring the previous files failed: %w", rbErr))
+		if created != nil {
+			err = fmt.Errorf("%w\nAPI key %s was kept because a config file may still use it; re-run `verda inference setup %s --rotate`, then `verda auth keys delete %s`",
+				err, created.ID, p.def.Name, created.ID)
+		}
+		return err
+	}
+	if created != nil {
+		r.deleteKey(ctx, created.ID)
+	}
+	return cause
 }
 
 // deleteKey is best effort: a failure leaves an unused key, reported as a warning.

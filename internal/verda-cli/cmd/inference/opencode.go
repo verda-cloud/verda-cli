@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/tailscale/hujson"
 )
@@ -142,6 +143,11 @@ func writeOpenCode(c *agentContext) ([]fileChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, at := range [][]string{openCodeV1Path, openCodeV2Path} {
+		if jsoncHasPath(doc, at...) {
+			c.warnReplaced(agentOpenCode, strings.Join(at, "."), path, exists)
+		}
+	}
 	v2 := openCodeV2(c, doc)
 	c.openCodeV2 = v2
 	set, stale := openCodeV1Path, openCodeV2Path
@@ -160,22 +166,15 @@ func writeOpenCode(c *agentContext) ([]fileChange, error) {
 
 func cleanOpenCode(c *agentContext) ([]fileChange, error) {
 	path := openCodeConfigPath(c.env)
-	old, exists, err := readFileIfExists(path)
-	if err != nil || !exists {
-		return nil, err
-	}
-	doc, err := parseJSONC(path, old)
-	if err != nil {
-		return nil, err
-	}
-	removeJSONCPath(doc, openCodeV1Path)
-	removeJSONCPath(doc, openCodeV2Path)
-	out := doc.Pack()
-	ch := fileChange{Path: path, Kind: fileKindPatched, Old: old, Exists: true, New: out, Mode: 0o600}
-	if c.created(path, true) && string(out) == openCodeSkeleton {
-		ch.Delete = true
-	}
-	return []fileChange{ch}, nil
+	return cleanPatched(c, path, func(data []byte) ([]byte, error) {
+		doc, err := parseJSONC(path, data)
+		if err != nil {
+			return nil, err
+		}
+		removeJSONCPath(doc, openCodeV1Path)
+		removeJSONCPath(doc, openCodeV2Path)
+		return doc.Pack(), nil
+	}, func(out []byte) bool { return string(out) == openCodeSkeleton })
 }
 
 func openCodeHints(c *agentContext) []string {

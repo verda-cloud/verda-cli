@@ -232,6 +232,49 @@ func ownedChange(c *agentContext, path string, content []byte) (fileChange, erro
 	}, nil
 }
 
+// warnReplaced: setup is about to overwrite a verda entry it did not write.
+func (c *agentContext) warnReplaced(agent, entry, path string, exists bool) {
+	if !exists || c.prev.file(path) != nil || c.warn == nil {
+		return
+	}
+	c.warn(fmt.Sprintf("%s: replacing the existing %s entry in %s; the original is kept in %s and `verda inference remove %s` puts it back",
+		agent, entry, c.env.tildePath(path), c.env.tildePath(resolveWritePath(path)+backupSuffix), agent))
+}
+
+// cleanPatched strips our entries from a file setup patched. When the rest of
+// the file is unchanged since setup, the backup goes back verbatim instead,
+// which also restores any verda entry of the user's that setup replaced.
+func cleanPatched(c *agentContext, path string, strip func([]byte) ([]byte, error), empty func([]byte) bool) ([]fileChange, error) {
+	old, exists, err := readFileIfExists(path)
+	if err != nil || !exists {
+		return nil, err
+	}
+	out, err := strip(old)
+	if err != nil {
+		return nil, err
+	}
+	ch := fileChange{Path: path, Kind: fileKindPatched, Old: old, Exists: true, New: out, Mode: 0o600}
+	if rec := c.prev.file(path); rec != nil && rec.Backup != "" {
+		bak, ok, _ := readFileIfExists(rec.Backup)
+		if ok {
+			stripped, err := strip(bak)
+			switch {
+			case err != nil:
+			case bytes.Equal(stripped, out):
+				ch.Delete, ch.RestoreFrom = true, rec.Backup
+				return []fileChange{ch}, nil
+			case !bytes.Equal(stripped, bak) && c.warn != nil:
+				c.warn(fmt.Sprintf("%s changed since setup, so only the verda entries were removed; the verda entries it had before setup are in %s",
+					c.env.tildePath(path), c.env.tildePath(rec.Backup)))
+			}
+		}
+	}
+	if c.created(path, true) && empty(out) {
+		ch.Delete = true
+	}
+	return []fileChange{ch}, nil
+}
+
 func deleteOwnedChange(c *agentContext, path string) (fileChange, error) {
 	old, exists, err := readFileIfExists(path)
 	if err != nil {
@@ -245,14 +288,16 @@ func deleteOwnedChange(c *agentContext, path string) (fileChange, error) {
 }
 
 // applyChanges writes changes in order; a pre-existing file is backed up the
-// first time verda modifies it.
-func applyChanges(changes []fileChange, prev *agentRecord) ([]fileRecord, error) {
+// first time verda modifies it. On error the caller rolls back with the
+// returned undo, which covers every file touched so far.
+func applyChanges(changes []fileChange, prev *agentRecord) ([]fileRecord, fileUndo, error) {
 	recs := make([]fileRecord, 0, len(changes))
+	var undo fileUndo
 	for i := range changes {
 		c := &changes[i]
 		if c.Delete {
-			if err := applyDelete(c); err != nil {
-				return recs, err
+			if err := applyDelete(c, &undo); err != nil {
+				return recs, undo, err
 			}
 			continue
 		}
@@ -261,42 +306,52 @@ func applyChanges(changes []fileChange, prev *agentRecord) ([]fileRecord, error)
 		if prevRec != nil {
 			rec.Backup = prevRec.Backup
 		}
-		if c.action() != actionUnchanged {
-			if c.Exists && prevRec == nil && !c.Created {
-				backup, err := backupOnce(c.Path, c.Old)
-				if err != nil {
-					return recs, err
-				}
-				rec.Backup = backup
-			}
-			if err := writeFileAtomic(c.Path, c.New, c.Mode, c.Secret); err != nil {
-				return recs, err
-			}
+		if err := applyWrite(c, prevRec, &rec, &undo); err != nil {
+			return recs, undo, err
 		}
 		recs = append(recs, rec)
 	}
-	return recs, nil
+	return recs, undo, nil
 }
 
-func applyDelete(c *fileChange) error {
+func applyWrite(c *fileChange, prevRec, rec *fileRecord, undo *fileUndo) error {
+	if c.action() == actionUnchanged {
+		if c.Secret {
+			return ensureMode(c.Path, 0o600)
+		}
+		return nil
+	}
+	if c.Exists && prevRec == nil && !c.Created {
+		err := undo.change(resolveWritePath(c.Path)+backupSuffix, func() (err error) {
+			rec.Backup, err = backupOnce(c.Path, c.Old)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return undo.change(c.Path, func() error { return writeFileAtomic(c.Path, c.New, c.Mode, c.Secret) })
+}
+
+func applyDelete(c *fileChange, undo *fileUndo) error {
 	if c.RestoreFrom == "" {
-		return removeFileIfExists(c.Path)
+		return undo.change(c.Path, func() error { return removeFileIfExists(c.Path) })
 	}
 	data, exists, err := readFileIfExists(c.RestoreFrom)
 	if err != nil {
 		return err
 	}
 	if !exists {
-		return removeFileIfExists(c.Path)
+		return undo.change(c.Path, func() error { return removeFileIfExists(c.Path) })
 	}
 	mode := fs.FileMode(0o600)
 	if st, err := os.Stat(c.RestoreFrom); err == nil {
 		mode = st.Mode().Perm()
 	}
-	if err := writeFileAtomic(c.Path, data, mode, true); err != nil {
+	if err := undo.change(c.Path, func() error { return writeFileAtomic(c.Path, data, mode, true) }); err != nil {
 		return err
 	}
-	return removeFileIfExists(c.RestoreFrom)
+	return undo.change(c.RestoreFrom, func() error { return removeFileIfExists(c.RestoreFrom) })
 }
 
 // shellPath quotes path for use inside a single-quoted alias.

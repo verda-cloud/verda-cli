@@ -16,7 +16,6 @@ package options
 
 import (
 	"os"
-	"runtime"
 	"strings"
 	"time"
 
@@ -130,12 +129,5 @@ func WriteRegistryCredentialsToProfile(path, profile string, creds *RegistryCred
 	if _, err := EnsureVerdaDir(); err != nil {
 		return err
 	}
-	if err := cfg.SaveTo(path); err != nil {
-		return err
-	}
-	// Restrict file permissions on Unix (no-op on Windows).
-	if runtime.GOOS != windowsOS {
-		_ = os.Chmod(path, 0o600)
-	}
-	return nil
+	return saveINISecure(cfg, path)
 }
