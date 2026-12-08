@@ -37,7 +37,9 @@ endpoint) still gates, so a partial env fails loudly instead of half-overriding.
 
 `show` uses the same resolver and prints an `env_overrides:` line naming the
 variables in play (**names only, never values**) — without it, `show` would
-report "not configured" for an env-only setup that `ls`/`cp` handle fine.
+report "not configured" for an env-only setup that `ls`/`cp` handle fine. It
+shows an unset endpoint/region as `DefaultEndpoint` / `defaultRegion` with a
+`(default)` suffix and reports only missing keys, matching `NewClient`.
 `wizard.go`'s profile picker deliberately does *not* apply the overlay: it
 enumerates what is in the file, and an overlay there would invent a profile.
 

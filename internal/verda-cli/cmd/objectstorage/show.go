@@ -77,21 +77,19 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 
 			_, _ = fmt.Fprintf(ioStreams.Out, "access_key_loaded: %t\n", creds.AccessKey != "")
 			_, _ = fmt.Fprintf(ioStreams.Out, "secret_key_loaded: %t\n", creds.SecretKey != "")
-			_, _ = fmt.Fprintf(ioStreams.Out, "endpoint:          %s\n", valueOrDash(creds.Endpoint))
-			_, _ = fmt.Fprintf(ioStreams.Out, "region:            %s\n", valueOrDash(creds.Region))
+			_, _ = fmt.Fprintf(ioStreams.Out, "endpoint:          %s\n", orDefault(creds.Endpoint, DefaultEndpoint))
+			_, _ = fmt.Fprintf(ioStreams.Out, "region:            %s\n", orDefault(creds.Region, defaultRegion))
 
-			if !creds.HasCredentials() {
+			// Endpoint and region fall back to defaults in NewClient, so only the keys can be missing.
+			var missing []string
+			if creds.AccessKey == "" {
+				missing = append(missing, "access key")
+			}
+			if creds.SecretKey == "" {
+				missing = append(missing, "secret key")
+			}
+			if len(missing) > 0 {
 				_, _ = fmt.Fprintln(ioStreams.ErrOut)
-				var missing []string
-				if creds.AccessKey == "" {
-					missing = append(missing, "access key")
-				}
-				if creds.SecretKey == "" {
-					missing = append(missing, "secret key")
-				}
-				if creds.Endpoint == "" {
-					missing = append(missing, "endpoint")
-				}
 				_, _ = fmt.Fprintf(ioStreams.ErrOut, "Missing: %s\n", strings.Join(missing, ", "))
 				_, _ = fmt.Fprintf(ioStreams.ErrOut, "Run 'verda object-storage configure' to complete setup.\n")
 			}
@@ -107,9 +105,9 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 	return cmd
 }
 
-func valueOrDash(s string) string {
+func orDefault(s, def string) string {
 	if s == "" {
-		return "-"
+		return def + " (default)"
 	}
 	return s
 }

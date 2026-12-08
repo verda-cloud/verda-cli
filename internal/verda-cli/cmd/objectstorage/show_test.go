@@ -87,10 +87,9 @@ verda_s3_region = eu-north-1
 	}
 }
 
-// TestShow_PartialMissingEndpoint exercises the HasCredentials()==false branch
-// and valueOrDash: with no endpoint/region set, both render as "-" and a
-// "Missing" hint is printed to stderr.
-func TestShow_PartialMissingEndpoint(t *testing.T) {
+// TestShow_NoEndpointShowsDefault: transfers fall back to DefaultEndpoint and
+// defaultRegion, so show must not report them missing.
+func TestShow_NoEndpointShowsDefault(t *testing.T) {
 	// no t.Parallel
 	path := writeCredsFile(t, `[default]
 verda_s3_access_key = AKIA123
@@ -98,14 +97,26 @@ verda_s3_secret_key = secret456
 `)
 	stdout, stderr := runShow(t, path)
 
-	if !strings.Contains(stdout, "endpoint:          -") {
-		t.Errorf("expected endpoint rendered as '-' (valueOrDash):\n%s", stdout)
+	if !strings.Contains(stdout, "endpoint:          "+DefaultEndpoint+" (default)") {
+		t.Errorf("expected the default endpoint:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "region:            -") {
-		t.Errorf("expected region rendered as '-' (valueOrDash):\n%s", stdout)
+	if !strings.Contains(stdout, "region:            "+defaultRegion+" (default)") {
+		t.Errorf("expected the default region:\n%s", stdout)
 	}
-	if !strings.Contains(stderr, "Missing") || !strings.Contains(stderr, "endpoint") {
-		t.Errorf("expected a 'Missing: endpoint' hint on stderr:\n%s", stderr)
+	if strings.Contains(stderr, "Missing") {
+		t.Errorf("no key is missing, got:\n%s", stderr)
+	}
+}
+
+func TestShow_MissingSecretKeyIsReported(t *testing.T) {
+	// no t.Parallel
+	path := writeCredsFile(t, `[default]
+verda_s3_access_key = AKIA123
+`)
+	_, stderr := runShow(t, path)
+
+	if !strings.Contains(stderr, "Missing: secret key") {
+		t.Errorf("expected 'Missing: secret key' on stderr:\n%s", stderr)
 	}
 }
 
