@@ -31,6 +31,7 @@ import (
 func (s *Server) registerContainerEnvTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("get_container_env",
+			readOnlyTool(),
 			mcp.WithDescription("List the environment variables of a running container deployment (first container). Plain values are returned verbatim; secret-backed variables show the secret name, never the value."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 		),
@@ -39,6 +40,7 @@ func (s *Server) registerContainerEnvTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("set_container_env",
+			mutatingTool(),
 			mcp.WithDescription("Add or update environment variables on a running container deployment in place (no redeploy). New names are added, existing names are updated. Pass at least one of env / env_secrets. Plain values are visible to anyone who can describe the deployment: use env_secrets for anything sensitive. Returns the variables after the change."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 			mcp.WithArray("env", mcp.WithStringItems(), mcp.Description("Plain env vars as KEY=VALUE (KEY uppercase letters, digits, underscores)")),
@@ -49,6 +51,7 @@ func (s *Server) registerContainerEnvTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("unset_container_env",
+			destructiveTool(),
 			mcp.WithDescription("Remove environment variables from a running container deployment (destructive: the running replicas lose them). REQUIRES confirm: true. Returns the variables after the change."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 			mcp.WithArray("keys", mcp.WithStringItems(), mcp.Required(), mcp.Description("Variable names to remove")),

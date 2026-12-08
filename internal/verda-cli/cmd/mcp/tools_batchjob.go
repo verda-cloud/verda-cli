@@ -28,6 +28,7 @@ import (
 func (s *Server) registerBatchjobTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_batchjobs",
+			readOnlyTool(),
 			mcp.WithDescription("List serverless batch-job deployments (one-shot runs with a per-request deadline). Use describe_batchjob for status and scaling."),
 		),
 		s.handleListBatchjobs,
@@ -35,6 +36,7 @@ func (s *Server) registerBatchjobTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("describe_batchjob",
+			readOnlyTool(),
 			mcp.WithDescription("Describe a batch-job deployment: image, compute, env var names, scaling (max replicas, request TTL, deadline) and status. The status read is best-effort: a failure lands in status_error."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 		),
@@ -43,6 +45,7 @@ func (s *Server) registerBatchjobTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("create_batchjob",
+			mutatingTool(),
 			mcp.WithDescription("Create a serverless batch-job deployment (bills while jobs run). REQUIRES confirm: true — show the user name/image/compute/deadline first; without it the tool fails with CONFIRMATION_REQUIRED. Required: name (URL slug, immutable), image (specific tag, :latest rejected), compute (from list_serverless_compute), deadline_seconds (600..604800: each queued request gets this long to finish), confirm. Batch jobs cannot use spot compute. Returns the deployment plus its first status read."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name: lowercase alphanumerics and hyphens, max 63 chars")),
 			mcp.WithString("image", mcp.Required(), mcp.Description("Container image with a specific tag (:latest is rejected)")),
@@ -65,6 +68,7 @@ func (s *Server) registerBatchjobTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("batchjob_action",
+			destructiveTool(),
 			mcp.WithDescription("Run a lifecycle action on a batch-job deployment: pause, resume, purge_queue or delete. purge_queue and delete are destructive and REQUIRE confirm: true. Returns status \"accepted\" (the API accepted the action) unless wait: true, which for pause polls until the job reports paused and for resume until it reports ready or running (up to 5 min), then returns \"completed\" plus deployment_status; purge_queue is always \"accepted\". delete waits server-side for timeout_ms (default 60 s) and returns \"completed\", or \"accepted\" with timeout_ms 0."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 			mcp.WithString("action", mcp.Required(), mcp.Description("One of: pause, resume, purge_queue, delete")),

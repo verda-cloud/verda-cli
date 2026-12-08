@@ -29,6 +29,7 @@ import (
 func (s *Server) registerCostTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("get_balance",
+			readOnlyTool(),
 			mcp.WithDescription("Check Verda Cloud account balance"),
 		),
 		s.handleGetBalance,
@@ -36,6 +37,7 @@ func (s *Server) registerCostTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("estimate_cost",
+			readOnlyTool(),
 			mcp.WithDescription("Estimate hourly, daily, and monthly costs for an instance configuration"),
 			mcp.WithString("instance_type", mcp.Required(), mcp.Description("Instance type, e.g. 1V100.6V")),
 			mcp.WithNumber("os_volume_gb", mcp.Description("OS volume size in GiB")),
@@ -48,6 +50,7 @@ func (s *Server) registerCostTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("get_running_costs",
+			readOnlyTool(),
 			mcp.WithDescription("Show costs of currently running instances, including attached volumes"),
 		),
 		s.handleGetRunningCosts,

@@ -24,6 +24,7 @@ import (
 func (s *Server) registerVolumeTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_volumes",
+			readOnlyTool(),
 			mcp.WithDescription("List all Verda Cloud block storage volumes"),
 		),
 		s.handleListVolumes,
@@ -31,6 +32,7 @@ func (s *Server) registerVolumeTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("create_volume",
+			mutatingTool(),
 			mcp.WithDescription("Create a new block storage volume (starts billing). REQUIRES confirm: true — show the user the name/size/location first; without it the tool fails with CONFIRMATION_REQUIRED (mirrors --yes in the CLI agent contract)."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Volume name")),
 			mcp.WithNumber("size_gb", mcp.Required(), mcp.Description("Volume size in GiB")),
@@ -43,6 +45,7 @@ func (s *Server) registerVolumeTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_volumes_in_trash",
+			readOnlyTool(),
 			mcp.WithDescription("List volumes that have been moved to trash (recoverable within 96 hours)"),
 		),
 		s.handleListVolumesInTrash,

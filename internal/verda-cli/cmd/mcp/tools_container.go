@@ -32,6 +32,7 @@ const containerActionDelete = "delete"
 func (s *Server) registerContainerTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_containers",
+			readOnlyTool(),
 			mcp.WithDescription("List serverless container deployments (always-on HTTP endpoints). The list has no status; pass status to filter, which reads each deployment's status (exact, case-insensitive: healthy, unhealthy, paused, initializing, ...). A row whose status could not be read is still returned, without status and with status_error, so the filtered list is never silently incomplete. Use describe_container for one deployment's status and scaling."),
 			mcp.WithString("status", mcp.Description("Filter by exact status, case-insensitive (e.g. healthy, paused)")),
 		),
@@ -40,6 +41,7 @@ func (s *Server) registerContainerTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("describe_container",
+			readOnlyTool(),
 			mcp.WithDescription("Describe a serverless container deployment: image, compute, env var names, mounts, plus status and scaling options. Status and scaling reads are best-effort: a failure lands in status_error / scaling_error, the deployment is still returned. Plain env values are returned verbatim; secret-backed vars show only the secret name."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 		),
@@ -48,6 +50,7 @@ func (s *Server) registerContainerTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_container_replicas",
+			readOnlyTool(),
 			mcp.WithDescription("List the replicas of a container deployment with per-status counts. Use after scale_container to watch replicas start or stop."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 		),
@@ -56,6 +59,7 @@ func (s *Server) registerContainerTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("create_container",
+			mutatingTool(),
 			mcp.WithDescription("Create a serverless container deployment (starts billing while replicas run; min_replicas > 0 bills continuously). REQUIRES confirm: true — show the user name/image/compute/scaling first; without it the tool fails with CONFIRMATION_REQUIRED. Required: name (URL slug [a-z0-9-], max 63, immutable), image (must carry a specific tag, :latest is rejected), compute (from list_serverless_compute), confirm. Every deployment gets a server-sized scratch mount at /data. Returns the deployment plus its first status read (typically initializing); it does not wait for healthy."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name: lowercase alphanumerics and hyphens, max 63 chars; becomes part of the deployment's endpoint URL")),
 			mcp.WithString("image", mcp.Required(), mcp.Description("Container image with a specific tag, e.g. ghcr.io/org/app:v1.2 (:latest is rejected)")),
@@ -89,6 +93,7 @@ func (s *Server) registerContainerTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("container_action",
+			destructiveTool(),
 			mcp.WithDescription("Run a lifecycle action on a container deployment: pause, resume, restart, purge_queue or delete. restart, purge_queue and delete are destructive (in-flight requests are lost) and REQUIRE confirm: true. Returns status \"accepted\" (the API accepted the action) unless wait: true, which for pause/resume polls the deployment status (up to 5 min) and returns \"completed\"; restart and purge_queue are always \"accepted\". delete waits server-side for timeout_ms (default 60 s) and returns \"completed\", or \"accepted\" with timeout_ms 0."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 			mcp.WithString("action", mcp.Required(), mcp.Description("One of: pause, resume, restart, purge_queue, delete")),
