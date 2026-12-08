@@ -119,31 +119,38 @@ func runDoctor(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 }
 
 // checkCredentials verifies that a credentials file exists and contains keys.
+// Without a usable file it still passes when the resolved client ID and secret
+// came from flags or env (VERDA_CLIENT_ID/SECRET), matching normal auth.
 func checkCredentials(f cmdutil.Factory) checkResult {
 	name := "Credentials found"
+	auth := f.Options().AuthOptions
+	inline := checkResult{Name: name, Status: "ok", Detail: "client ID and secret from flags or environment"}
+	hasInline := auth.ClientID != "" && auth.ClientSecret != ""
 
-	credFile := f.Options().AuthOptions.CredentialsFile
+	credFile := auth.CredentialsFile
 	if credFile == "" {
 		var err error
 		credFile, err = clioptions.DefaultCredentialsFilePath()
 		if err != nil {
+			if hasInline {
+				return inline
+			}
 			return checkResult{Name: name, Status: "fail", Detail: err.Error()}
 		}
 	}
 
 	info, err := os.Stat(credFile)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return checkResult{Name: name, Status: "fail", Detail: shortPath(credFile) + " not found"}
-		}
+	switch {
+	case (err != nil || info.IsDir()) && hasInline:
+		return inline
+	case os.IsNotExist(err):
+		return checkResult{Name: name, Status: "fail", Detail: shortPath(credFile) + " not found"}
+	case err != nil:
 		return checkResult{Name: name, Status: "fail", Detail: err.Error()}
-	}
-	if info.IsDir() {
+	case info.IsDir():
 		return checkResult{Name: name, Status: "fail", Detail: shortPath(credFile) + " is a directory"}
 	}
 
-	// File exists — check if keys are configured.
-	auth := f.Options().AuthOptions
 	if auth.ClientID == "" || auth.ClientSecret == "" {
 		return checkResult{Name: name, Status: "warn", Detail: shortPath(credFile) + " exists but credentials are missing or incomplete"}
 	}
