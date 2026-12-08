@@ -55,7 +55,7 @@ Destructive deletes ask for confirmation interactively; pass `--yes` to skip it.
 
 - **startupscript.go** -- Parent command registration; wires `list`, `add`, `delete` subcommands.
 - **list.go** -- Calls `client.StartupScripts.GetAllStartupScripts()`, prints tabular output (Name, ID, CreatedAt formatted as `2006-01-02 15:04`).
-- **add.go** -- Three script input modes: `--file` (reads from disk via `os.ReadFile`), `--script` (inline string), or interactive (select file path or use TUI editor with `.sh` extension and bash template default). Calls `client.StartupScripts.AddStartupScript()` with `CreateStartupScriptRequest`.
+- **add.go** -- Three script input modes: `--file` (reads from disk via `os.ReadFile`), `--script` (inline string), or interactive (select file path or use TUI editor with `.sh` extension and bash template default). Calls `client.StartupScripts.AddStartupScript()` with `CreateStartupScriptRequest`. `-o json`/`yaml` (and `--agent`) print the created script as `cmdutil.StartupScriptView`; the table format prints one sentence.
 - **delete.go** -- In interactive mode, fetches all scripts to build a select list with a "Cancel" option. Calls `client.StartupScripts.DeleteStartupScript()` after confirmation.
 - All API calls use `context.WithTimeout` and show a spinner via `f.Status()`.
 - Debug output via `cmdutil.DebugJSON` on `ioStreams.ErrOut`.

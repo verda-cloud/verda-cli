@@ -139,6 +139,9 @@ func runAdd(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, 
 		return err
 	}
 
+	if wrote, err := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), cmdutil.NewStartupScriptView(script)); wrote {
+		return err
+	}
 	_, _ = fmt.Fprintf(ioStreams.Out, "Added startup script: %s (%s)\n", script.Name, script.ID)
 	return nil
 }

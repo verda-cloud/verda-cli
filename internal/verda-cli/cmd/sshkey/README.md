@@ -52,7 +52,7 @@ Destructive deletes ask for confirmation interactively; pass `--yes` to skip it.
 
 - **sshkey.go** -- Parent command registration; wires `list`, `add`, `delete` subcommands.
 - **list.go** -- Calls `client.SSHKeys.GetAllSSHKeys()`, prints tabular output (Name, ID, Fingerprint).
-- **add.go** -- Collects name and public key (flags or prompts), calls `client.SSHKeys.AddSSHKey()` with `CreateSSHKeyRequest`.
+- **add.go** -- Collects name and public key (flags or prompts), calls `client.SSHKeys.AddSSHKey()` with `CreateSSHKeyRequest`. `-o json`/`yaml` (and `--agent`) print the created key as `cmdutil.SSHKeyView`; the table format prints one sentence.
 - **delete.go** -- In interactive mode, fetches all keys to build a select list with a "Cancel" option. Calls `client.SSHKeys.DeleteSSHKey()` after confirmation.
 - All API calls use `context.WithTimeout` and show a spinner via `f.Status()`.
 - Debug output via `cmdutil.DebugJSON` on `ioStreams.ErrOut`.
