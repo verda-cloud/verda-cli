@@ -35,6 +35,7 @@ type loginOptions struct {
 	BaseURL         string
 	ClientID        string
 	ClientSecret    string
+	SecretStdin     bool
 }
 
 // NewCmdLogin creates the auth login command.
@@ -63,6 +64,11 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 			# Interactive wizard (prompts for all fields)
 			verda auth login
 
+			# Non-interactive, secret on stdin (keeps it out of shell history and ps)
+			printf '%s' "$SECRET" | verda auth login \
+			  --client-id your-client-id \
+			  --client-secret-stdin
+
 			# Non-interactive with flags
 			verda auth login \
 			  --client-id your-client-id \
@@ -83,6 +89,21 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if opts.SecretStdin {
+				// Stdin is the secret, so the wizard cannot prompt for a missing ID.
+				if strings.TrimSpace(opts.ClientID) == "" {
+					return cmdutil.UsageErrorf(cmd, "--client-id is required with --client-secret-stdin")
+				}
+				secret, err := cmdutil.ReadSecretFromStdin(ioStreams.In)
+				if err != nil {
+					return err
+				}
+				if strings.TrimSpace(secret) == "" {
+					return cmdutil.UsageErrorf(cmd, "empty client secret read from stdin")
+				}
+				opts.ClientSecret = secret
+			}
+
 			if strings.TrimSpace(opts.ClientID) == "" || strings.TrimSpace(opts.ClientSecret) == "" {
 				flow := buildLoginFlow(opts)
 				engine := wizard.NewEngine(f.Prompter(), f.Status(), wizard.WithOutput(ioStreams.ErrOut))
@@ -145,6 +166,8 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 	flags.StringVar(&opts.BaseURL, "base-url", opts.BaseURL, "Verda API base URL")
 	flags.StringVar(&opts.ClientID, "client-id", "", "Verda API client ID")
 	flags.StringVar(&opts.ClientSecret, "client-secret", "", "Verda API client secret")
+	flags.BoolVar(&opts.SecretStdin, "client-secret-stdin", false, "Read the client secret from stdin")
+	cmd.MarkFlagsMutuallyExclusive("client-secret", "client-secret-stdin")
 
 	return cmd
 }

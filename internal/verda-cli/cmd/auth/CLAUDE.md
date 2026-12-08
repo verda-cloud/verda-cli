@@ -24,6 +24,7 @@
 
 ## Gotchas & Edge Cases
 - The wizard is triggered only when `--client-id` OR `--client-secret` is empty (whitespace-trimmed). If both are provided via flags, the wizard is skipped entirely.
+- `--client-secret-stdin` (mutually exclusive with `--client-secret`) reads the secret via `cmdutil.ReadSecretFromStdin` before the wizard gate and requires `--client-id`: stdin is consumed, so the wizard cannot prompt for a missing ID.
 - After the wizard runs, there is a second validation gate -- if client-id or client-secret is still empty (e.g., user cancelled the wizard), the command returns a usage error.
 - `wizard.PasswordPrompt` is used for client-secret (masked input), while other fields use `wizard.TextInputPrompt`.
 - The `selectThemeWizard` pattern of returning `nil` on wizard error (user cancel) is NOT used here -- login returns the wizard error directly.

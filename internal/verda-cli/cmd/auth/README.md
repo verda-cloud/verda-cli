@@ -4,7 +4,7 @@
 
 | Command | Description | Key Flags |
 |---------|-------------|-----------|
-| `verda auth login` | Save API credentials for a profile | `--profile`, `--base-url`, `--client-id`, `--client-secret`, `--credentials-file` |
+| `verda auth login` | Save API credentials for a profile | `--profile`, `--base-url`, `--client-id`, `--client-secret` / `--client-secret-stdin`, `--credentials-file` |
 | `verda auth use PROFILE` | Switch the active auth profile | `--credentials-file` |
 | `verda auth show` | Show the resolved auth profile | (none) |
 
@@ -14,6 +14,11 @@
 ```bash
 # Interactive wizard (prompts for all fields)
 verda auth login
+
+# Non-interactive, secret on stdin (keeps it out of shell history and ps)
+printf '%s' "$SECRET" | verda auth login \
+  --client-id your-client-id \
+  --client-secret-stdin
 
 # Non-interactive with flags
 verda auth login \

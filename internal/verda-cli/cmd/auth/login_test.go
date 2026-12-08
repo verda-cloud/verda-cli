@@ -47,7 +47,12 @@ func sandboxHome(t *testing.T) string {
 
 func runAuthLoginForTest(t *testing.T, args ...string) error {
 	t.Helper()
-	streams := cmdutil.IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}
+	return runAuthLoginWithStdin(t, "", args...)
+}
+
+func runAuthLoginWithStdin(t *testing.T, stdin string, args ...string) error {
+	t.Helper()
+	streams := cmdutil.IOStreams{In: strings.NewReader(stdin), Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}
 	cmd := NewCmdLogin(cmdutil.NewTestFactory(nil), streams)
 	cmd.SetArgs(args)
 	cmd.SetOut(streams.Out)
@@ -212,5 +217,43 @@ func TestLoginCredentialsFileFlagWinsOverEnv(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "credentials")); !os.IsNotExist(err) {
 		t.Error("the env-var path was written despite --credentials-file")
+	}
+}
+
+func TestLoginReadsClientSecretFromStdin(t *testing.T) {
+	dir := sandboxHome(t)
+
+	if err := runAuthLoginWithStdin(t, "stdin-secret\n", "--client-id", "id-1", "--client-secret-stdin"); err != nil {
+		t.Fatalf("login: %v", err)
+	}
+
+	got := loadProfile(t, filepath.Join(dir, "credentials"), "default")
+	if got.ClientID != "id-1" || got.ClientSecret != "stdin-secret" {
+		t.Errorf("saved id/secret = %q/%q, want id-1/stdin-secret", got.ClientID, got.ClientSecret)
+	}
+}
+
+func TestLoginClientSecretStdinErrors(t *testing.T) {
+	tests := []struct {
+		name  string
+		stdin string
+		args  []string
+		want  string
+	}{
+		{"with --client-secret", "s", []string{"--client-id", "id", "--client-secret", "s", "--client-secret-stdin"}, "client-secret"},
+		{"without --client-id", "s", []string{"--client-secret-stdin"}, "--client-id is required"},
+		{"empty stdin", "\n", []string{"--client-id", "id", "--client-secret-stdin"}, "empty client secret"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := sandboxHome(t)
+			err := runAuthLoginWithStdin(t, tt.stdin, tt.args...)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to mention %q", err, tt.want)
+			}
+			if _, statErr := os.Stat(filepath.Join(dir, "credentials")); !os.IsNotExist(statErr) {
+				t.Errorf("credentials file written despite error (stat err %v)", statErr)
+			}
+		})
 	}
 }
