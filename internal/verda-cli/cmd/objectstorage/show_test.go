@@ -17,6 +17,7 @@ package objectstorage
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,9 +41,15 @@ func writeCredsFile(t *testing.T, content string) string {
 
 func runShow(t *testing.T, path string, args ...string) (stdout, stderr string) {
 	t.Helper()
+	return runShowFormat(t, "table", path, args...)
+}
+
+func runShowFormat(t *testing.T, format, path string, args ...string) (stdout, stderr string) {
+	t.Helper()
 	out := &bytes.Buffer{}
 	errOut := &bytes.Buffer{}
 	f := cmdutil.NewTestFactory(nil)
+	f.OutputFormatOverride = format
 	// Mirror production wiring: clioptions.New() always sets AuthOptions, which
 	// show reads to default the profile. The bare TestFactory leaves it nil.
 	f.OptionsOverride = &clioptions.Options{
@@ -239,4 +246,60 @@ func TestShow_NoFileNoEnvStaysNotConfigured(t *testing.T) {
 	if !strings.Contains(stderr, "No S3 credentials found") {
 		t.Errorf("expected the not-found hint on stderr:\n%s", stderr)
 	}
+}
+
+func TestShow_JSON(t *testing.T) {
+	// no t.Parallel
+	configured := writeCredsFile(t, `[default]
+verda_s3_access_key = AKIA123
+verda_s3_secret_key = secret456
+`)
+	noSecret := writeCredsFile(t, `[default]
+verda_s3_access_key = AKIA123
+`)
+	missing := filepath.Join(t.TempDir(), "does-not-exist")
+
+	tests := []struct {
+		name string
+		path string
+		want map[string]any
+	}{
+		{"configured, defaults", configured, map[string]any{
+			"s3_configured": true, "access_key_loaded": true, "secret_key_loaded": true,
+			"endpoint": DefaultEndpoint, "endpoint_default": true, "region": defaultRegion, "region_default": true,
+		}},
+		{"missing secret", noSecret, map[string]any{
+			"s3_configured": false, "secret_key_loaded": false, "missing": []any{"secret key"},
+		}},
+		{"no credentials", missing, map[string]any{
+			"s3_configured": false, "access_key_loaded": false, "missing": []any{"access key", "secret key", "endpoint"},
+		}},
+	}
+	for _, tt := range tests {
+		stdout, stderr := runShowFormat(t, "json", tt.path)
+		var got map[string]any
+		if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+			t.Fatalf("%s: stdout is not JSON: %v\n%s", tt.name, err, stdout)
+		}
+		for k, want := range tt.want {
+			if gotJSON, wantJSON := mustJSON(t, got[k]), mustJSON(t, want); gotJSON != wantJSON {
+				t.Errorf("%s: %s = %s, want %s", tt.name, k, gotJSON, wantJSON)
+			}
+		}
+		if strings.Contains(stdout, "secret456") || strings.Contains(stdout, "AKIA123") {
+			t.Errorf("%s: key material in output:\n%s", tt.name, stdout)
+		}
+		if stderr != "" {
+			t.Errorf("%s: structured mode wrote prose to stderr:\n%s", tt.name, stderr)
+		}
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

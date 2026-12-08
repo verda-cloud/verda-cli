@@ -39,7 +39,7 @@ endpoint) still gates, so a partial env fails loudly instead of half-overriding.
 variables in play (**names only, never values**) — without it, `show` would
 report "not configured" for an env-only setup that `ls`/`cp` handle fine. It
 shows an unset endpoint/region as `DefaultEndpoint` / `defaultRegion` with a
-`(default)` suffix and reports only missing keys, matching `NewClient`.
+`(default)` suffix and reports only missing keys, matching `NewClient`. `-o json`/`yaml` (and `--agent`) print `showView` instead: `s3_configured`, `*_loaded` flags, effective `endpoint`/`region` with `*_default`, and `missing`; key material never appears, and no prose goes to stderr.
 `wizard.go`'s profile picker deliberately does *not* apply the overlay: it
 enumerates what is in the file, and an overlay there would invent a profile.
 
