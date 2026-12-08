@@ -84,7 +84,7 @@ Both `container create` and `batchjob create` call `verda.IsLatestTag(image)` vi
 
 ### Deployment name format
 
-`[a-z0-9]([-a-z0-9]*[a-z0-9])?`, max 63 chars (RFC-1123 subset, URL-safe). Becomes part of `https://containers.datacrunch.io/<name>`. Immutable after create — the server refuses updates. `validateDeploymentName` enforces; tests cover edge cases (uppercase, underscore, leading/trailing hyphen, too long, empty).
+`[a-z0-9]([-a-z0-9]*[a-z0-9])?`, max 63 chars (RFC-1123 subset, URL-safe). Becomes part of the deployment's endpoint URL (`describe` shows the real one). Immutable after create — the server refuses updates. `validateDeploymentName` enforces; tests cover edge cases (uppercase, underscore, leading/trailing hyphen, too long, empty).
 
 ### Storage is server-allocated scratch
 

@@ -46,7 +46,7 @@ verda container create \
 
 **Images must use a specific tag.** `:latest` (explicit or implicit) is rejected before the API call.
 
-**Deployment names** are URL slugs (`[a-z0-9]([-a-z0-9]*[a-z0-9])?`, max 63 chars). They become part of `https://containers.datacrunch.io/<name>` and are **immutable** after create.
+**Deployment names** are URL slugs (`[a-z0-9]([-a-z0-9]*[a-z0-9])?`, max 63 chars). They become part of the deployment's endpoint URL and are **immutable** after create.
 
 ### Scaling presets
 
