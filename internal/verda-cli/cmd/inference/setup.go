@@ -645,6 +645,9 @@ func applyRC(state *agentsState, ch *fileChange, aliases []string) error {
 
 func (r *setupRun) apply(shell *shellResult, rc *fileChange) error {
 	ctx := r.cmd.Context()
+	for _, w := range deletePendingKeys(ctx, r.f, r.io, r.env, r.state, r.profile) {
+		r.warn(w)
+	}
 	for _, s := range r.subs {
 		if s.Action != subActionSubscribe {
 			continue
@@ -742,13 +745,12 @@ func (r *setupRun) abortAgent(ctx context.Context, p *agentPlan, created *verda.
 	return cause
 }
 
-// deleteKey is best effort: a failure leaves an unused key, reported as a warning.
+// deleteKey is best effort: a failed deletion is recorded as pending, retried
+// by the next run, and reported as a warning.
 func (r *setupRun) deleteKey(ctx context.Context, id string) {
-	cmdutil.DebugJSON(r.io.ErrOut, r.f.Debug(), "Delete API key:", map[string]string{"id": id})
-	_, err := callAPI(ctx, r.f, "Deleting old API key...", func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, r.client.Inference.DeleteAPIKey(ctx, id)
-	})
-	if err != nil && !isNotFound(err) {
-		r.warn(fmt.Sprintf("could not delete API key %s: %v; delete it with `verda auth keys delete %s`", id, err, id))
+	if ok, warn := deleteAgentKey(ctx, r.f, r.io, id); !ok {
+		r.state.addPendingKeyDelete(r.profile, id)
+		_ = saveState(r.env.statePath(), r.state)
+		r.warn(warn)
 	}
 }

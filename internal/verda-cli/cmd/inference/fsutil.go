@@ -124,28 +124,49 @@ func ensureMode(path string, mode fs.FileMode) error {
 type fileUndo []func() error
 
 // change runs mutate on path and, only if it succeeds, records how to put
-// path's previous bytes and mode (or its absence) back. A failed mutation
-// leaves the file as it was (writes are atomic), so it needs no undo.
+// path's previous bytes and mode (or its absence) back, and the symlink at
+// path when there was one (a delete removes the link, not its target). A
+// failed mutation leaves the file as it was (writes are atomic), so it needs
+// no undo.
 func (u *fileUndo) change(path string, mutate func() error) error {
-	path = resolveWritePath(path)
-	data, exists, err := readFileIfExists(path)
+	target := resolveWritePath(path)
+	data, exists, err := readFileIfExists(target)
 	if err != nil {
 		return err
 	}
-	undo := func() error { return removeFileIfExists(path) }
+	undo := func() error { return removeFileIfExists(target) }
 	if exists {
-		st, err := os.Stat(path)
+		st, err := os.Stat(target)
 		if err != nil {
 			return err
 		}
 		mode := st.Mode().Perm()
-		undo = func() error { return writeFileAtomic(path, data, mode, true) }
+		undo = func() error { return writeFileAtomic(target, data, mode, true) }
+	}
+	if link, err := os.Readlink(path); err == nil {
+		restoreTarget := undo
+		undo = func() error {
+			if err := restoreTarget(); err != nil {
+				return err
+			}
+			return restoreSymlink(path, link)
+		}
 	}
 	if err := mutate(); err != nil {
 		return err
 	}
 	*u = append(*u, undo)
 	return nil
+}
+
+func restoreSymlink(path, link string) error {
+	if cur, err := os.Readlink(path); err == nil && cur == link {
+		return nil
+	}
+	if err := removeFileIfExists(path); err != nil {
+		return err
+	}
+	return os.Symlink(link, path)
 }
 
 func (u fileUndo) rollback() error {

@@ -49,6 +49,7 @@ type fakeAPI struct {
 	deleted    []string
 	subscribed []string
 	failCreate bool
+	failDelete bool
 }
 
 func newFakeAPI() *fakeAPI {
@@ -153,6 +154,10 @@ func (a *fakeAPI) handler() http.Handler {
 	mux.HandleFunc("DELETE /inference/api-keys/{id}", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		if a.failDelete {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
 		id := r.PathValue("id")
 		n := len(a.keys)
 		a.keys = slices.DeleteFunc(a.keys, func(k verda.InferenceAPIKey) bool { return k.ID == id })

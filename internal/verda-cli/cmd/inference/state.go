@@ -41,6 +41,8 @@ type agentsState struct {
 
 type profileState struct {
 	Agents map[string]*agentRecord `yaml:"agents,omitempty"`
+	// PendingKeyDeletes: keys of removed agents whose deletion has not succeeded yet.
+	PendingKeyDeletes []string `yaml:"pending_key_deletes,omitempty"`
 }
 
 type agentRecord struct {
@@ -87,7 +89,7 @@ func loadState(path string) (*agentsState, error) {
 
 func saveState(path string, s *agentsState) error {
 	for name, p := range s.Profiles {
-		if p == nil || len(p.Agents) == 0 {
+		if p == nil || (len(p.Agents) == 0 && len(p.PendingKeyDeletes) == 0) {
 			delete(s.Profiles, name)
 		}
 	}
@@ -124,6 +126,30 @@ func (s *agentsState) removeAgent(profile, agent string) {
 }
 
 // owner returns the profile that set up agent, "" if none.
+func (s *agentsState) addPendingKeyDelete(profile, id string) {
+	p := s.Profiles[profile]
+	if p == nil {
+		p = &profileState{}
+		s.Profiles[profile] = p
+	}
+	if !slices.Contains(p.PendingKeyDeletes, id) {
+		p.PendingKeyDeletes = append(p.PendingKeyDeletes, id)
+	}
+}
+
+func (s *agentsState) dropPendingKeyDelete(profile, id string) {
+	if p := s.Profiles[profile]; p != nil {
+		p.PendingKeyDeletes = slices.DeleteFunc(p.PendingKeyDeletes, func(k string) bool { return k == id })
+	}
+}
+
+func (s *agentsState) pendingKeyDeletes(profile string) []string {
+	if p := s.Profiles[profile]; p != nil {
+		return slices.Clone(p.PendingKeyDeletes)
+	}
+	return nil
+}
+
 func (s *agentsState) owner(agent string) string {
 	for _, name := range slices.Sorted(maps.Keys(s.Profiles)) {
 		if p := s.Profiles[name]; p != nil && p.Agents[agent] != nil {

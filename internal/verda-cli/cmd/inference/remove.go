@@ -241,27 +241,68 @@ func confirmRemove(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOS
 	return confirmDanger(ctx, f, ioStreams, "Disconnect "+strings.Join(names, ", ")+" from Verda", detail, "Remove?")
 }
 
+// applyRemove: per agent, files, then the state, then the key. A failed state
+// save rolls the files back (backups included), so a retry sees setup's files
+// again; the key id is recorded as pending in that same save, so a failed
+// deletion is retried by the next run.
 func applyRemove(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, env *hostEnv, state *agentsState,
 	profile string, plans []*removePlan,
 ) (deleted map[string]bool, warnings []string, _ error) {
 	deleted = map[string]bool{}
+	warnings = deletePendingKeys(ctx, f, ioStreams, env, state, profile)
 	for _, p := range plans {
-		if _, undo, err := applyChanges(p.changes, p.rec); err != nil {
+		_, undo, err := applyChanges(p.changes, p.rec)
+		if err != nil {
 			return deleted, warnings, fmt.Errorf("%s: %w", p.def.Name, errors.Join(err, undo.rollback()))
 		}
-		if p.rec != nil && p.rec.KeyID != "" {
-			ok, warn := deleteAgentKey(ctx, f, ioStreams, p.rec.KeyID)
-			deleted[p.def.Name] = ok
-			if warn != "" {
-				warnings = append(warnings, warn)
-			}
+		keyID := ""
+		if p.rec != nil {
+			keyID = p.rec.KeyID
 		}
 		state.removeAgent(profile, p.def.Name)
-		if err := saveState(env.statePath(), state); err != nil {
-			return deleted, warnings, err
+		if keyID != "" {
+			state.addPendingKeyDelete(profile, keyID)
 		}
+		if err := saveState(env.statePath(), state); err != nil {
+			if p.rec != nil {
+				state.setAgent(profile, p.def.Name, p.rec)
+			}
+			state.dropPendingKeyDelete(profile, keyID)
+			return deleted, warnings, fmt.Errorf("%s: %w", p.def.Name, errors.Join(err, undo.rollback()))
+		}
+		if keyID == "" {
+			continue
+		}
+		ok, warn := deleteAgentKey(ctx, f, ioStreams, keyID)
+		deleted[p.def.Name] = ok
+		if !ok {
+			warnings = append(warnings, warn)
+			continue
+		}
+		state.dropPendingKeyDelete(profile, keyID)
+		// Best effort: a stale pending id is dropped by the next run, where the API answers not found.
+		_ = saveState(env.statePath(), state)
 	}
 	return deleted, warnings, nil
+}
+
+// deletePendingKeys retries the key deletions earlier runs could not finish.
+func deletePendingKeys(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, env *hostEnv, state *agentsState, profile string) (warnings []string) {
+	ids := state.pendingKeyDeletes(profile)
+	if len(ids) == 0 {
+		return nil
+	}
+	for _, id := range ids {
+		if ok, warn := deleteAgentKey(ctx, f, ioStreams, id); ok {
+			state.dropPendingKeyDelete(profile, id)
+		} else {
+			warnings = append(warnings, warn)
+		}
+	}
+	if len(warnings) < len(ids) {
+		_ = saveState(env.statePath(), state) // best effort, as above
+	}
+	return warnings
 }
 
 // deleteAgentKey: a key the API no longer has counts as deleted.
@@ -276,7 +317,7 @@ func deleteAgentKey(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IO
 	if err == nil || isNotFound(err) {
 		return true, ""
 	}
-	return false, fmt.Sprintf("could not delete API key %s: %v; delete it with `verda auth keys delete %s`", id, err, id)
+	return false, fmt.Sprintf("could not delete API key %s: %v; the next `verda inference setup` or `remove` retries it, or delete it with `verda auth keys delete %s`", id, err, id)
 }
 
 func removeResults(plans []*removePlan) []removeAgentResult {
