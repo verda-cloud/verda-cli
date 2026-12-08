@@ -19,6 +19,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gopkg.in/ini.v1"
@@ -83,6 +84,49 @@ func TestConfigureFlagMode_DefaultsEndpointAndRegion(t *testing.T) {
 	}
 	if got := sec.Key("verda_s3_region").String(); got != defaultRegion {
 		t.Errorf("region = %q, want default %q", got, defaultRegion)
+	}
+}
+
+func TestConfigureSecretKeyStdin(t *testing.T) {
+	// No t.Parallel: t.Setenv.
+	withTempVerdaHome(t)
+	path := filepath.Join(t.TempDir(), "credentials")
+	t.Setenv("VERDA_SHARED_CREDENTIALS_FILE", path)
+
+	run := func(stdin string, args ...string) error {
+		streams := cmdutil.IOStreams{In: strings.NewReader(stdin), Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}
+		cmd := NewCmdConfigure(cmdutil.NewTestFactory(nil), streams)
+		cmd.SetArgs(args)
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		return cmd.Execute()
+	}
+
+	for _, tc := range []struct {
+		stdin string
+		args  []string
+		want  string
+	}{
+		{"s", []string{"--access-key", "AKIA", "--secret-key", "s", "--secret-key-stdin"}, "secret-key"},
+		{"s", []string{"--secret-key-stdin"}, "--access-key is required"},
+		{"\n", []string{"--access-key", "AKIA", "--secret-key-stdin"}, "empty secret key"},
+	} {
+		if err := run(tc.stdin, tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("args %v: err = %v, want it to mention %q", tc.args, err, tc.want)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("credentials written by a failed run (stat err %v)", err)
+	}
+
+	if err := run("stdin-secret\n", "--access-key", "AKIA", "--secret-key-stdin"); err != nil {
+		t.Fatalf("configure: %v", err)
+	}
+	cfg, err := ini.Load(path)
+	if err != nil {
+		t.Fatalf("load credentials: %v", err)
+	}
+	if got := cfg.Section("default").Key("verda_s3_secret_key").String(); got != "stdin-secret" {
+		t.Errorf("secret key = %q, want stdin-secret", got)
 	}
 }
 

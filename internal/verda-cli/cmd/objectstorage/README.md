@@ -34,6 +34,11 @@ Non-interactive (endpoint defaults if omitted; pass `--endpoint` for another reg
 verda object-storage configure \
   --access-key AKIA... \
   --secret-key ...
+
+# Or read the secret key from stdin (keeps it out of shell history and ps)
+printf '%s' "$SECRET_KEY" | verda object-storage configure \
+  --access-key AKIA... \
+  --secret-key-stdin
 ```
 
 Show the active configuration (no secrets are printed):
