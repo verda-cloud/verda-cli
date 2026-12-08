@@ -136,3 +136,9 @@ func RequireNoArguments(c *cobra.Command, args []string) {
 		CheckErr(UsageErrorf(c, "unknown command %q", strings.Join(args, " ")))
 	}
 }
+
+// IsCPUInstanceType: CPU-only types are named "CPU.<shape>" or "CPU-<family>.<shape>" (e.g. CPU-TURIN.4V.16G).
+func IsCPUInstanceType(instanceType string) bool {
+	upper := strings.ToUpper(instanceType)
+	return strings.HasPrefix(upper, "CPU.") || strings.HasPrefix(upper, "CPU-")
+}

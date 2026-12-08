@@ -403,11 +403,11 @@ func validateKind(kind, instanceType string) error {
 
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case kindCPU:
-		if !strings.HasPrefix(strings.ToUpper(instanceType), "CPU.") {
+		if !cmdutil.IsCPUInstanceType(instanceType) {
 			return fmt.Errorf("--kind cpu does not match --instance-type %q", instanceType)
 		}
 	case kindGPU:
-		if strings.HasPrefix(strings.ToUpper(instanceType), "CPU.") {
+		if cmdutil.IsCPUInstanceType(instanceType) {
 			return fmt.Errorf("--kind gpu does not match --instance-type %q", instanceType)
 		}
 	default:

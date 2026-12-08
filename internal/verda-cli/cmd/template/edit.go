@@ -482,7 +482,7 @@ func editStartupScript(ctx context.Context, f cmdutil.Factory, t *Template) erro
 
 // matchKind returns true if the instance type matches the given kind.
 func matchKind(instanceType, kind string) bool {
-	isCPU := strings.HasPrefix(strings.ToUpper(instanceType), "CPU.")
+	isCPU := cmdutil.IsCPUInstanceType(instanceType)
 	switch strings.ToLower(kind) {
 	case "cpu":
 		return isCPU

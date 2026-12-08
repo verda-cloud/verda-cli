@@ -22,6 +22,8 @@ import (
 
 	"github.com/verda-cloud/verda-cli/pkg/tui/wizard"
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
+
+	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 )
 
 // apiCache holds data fetched from the API, shared across wizard steps
@@ -217,7 +219,7 @@ func instanceUnits(t *verda.InstanceTypeInfo) int {
 }
 
 func matchesKind(instanceType, kind string) bool {
-	isCPU := strings.HasPrefix(strings.ToUpper(instanceType), "CPU.")
+	isCPU := cmdutil.IsCPUInstanceType(instanceType)
 	switch strings.ToLower(kind) {
 	case "cpu":
 		return isCPU

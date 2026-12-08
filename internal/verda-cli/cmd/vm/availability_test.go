@@ -84,6 +84,31 @@ func TestMatchesKindCPU(t *testing.T) {
 	}
 }
 
+func TestKindChecksAcceptCPUFamilyTypes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		instanceType string
+		kind         string
+		want         bool
+	}{
+		{"CPU-TURIN.4V.16G", kindCPU, true},
+		{"CPU-TURIN.4V.16G", kindGPU, false},
+		{"CPU.4V.16G", kindCPU, true},
+		{"CPU.4V.16G", kindGPU, false},
+		{"1B200.30V", kindCPU, false},
+		{"1B200.30V", kindGPU, true},
+	}
+	for _, tt := range tests {
+		if got := matchesKind(tt.instanceType, tt.kind); got != tt.want {
+			t.Errorf("matchesKind(%q, %q) = %v, want %v", tt.instanceType, tt.kind, got, tt.want)
+		}
+		if err := validateKind(tt.kind, tt.instanceType); (err == nil) != tt.want {
+			t.Errorf("validateKind(%q, %q) err = %v, want match=%v", tt.kind, tt.instanceType, err, tt.want)
+		}
+	}
+}
+
 func TestMatchesKindEmpty(t *testing.T) {
 	t.Parallel()
 
