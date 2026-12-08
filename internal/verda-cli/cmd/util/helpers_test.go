@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/verda-cloud/verda-cli/pkg/tui"
@@ -115,5 +116,24 @@ func TestGPULabel(t *testing.T) {
 		if got := GPULabel(tt.count, tt.desc); got != tt.want {
 			t.Errorf("GPULabel(%d, %q) = %q, want %q", tt.count, tt.desc, got, tt.want)
 		}
+	}
+}
+
+func TestReadSecretFromStdin(t *testing.T) {
+	t.Parallel()
+
+	for in, want := range map[string]string{
+		"s3cret\n":   "s3cret",
+		"s3cret\r\n": "s3cret",
+		" s3cret ":   " s3cret ",
+		"":           "",
+	} {
+		got, err := ReadSecretFromStdin(strings.NewReader(in))
+		if err != nil || got != want {
+			t.Errorf("ReadSecretFromStdin(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if _, err := ReadSecretFromStdin(nil); err == nil {
+		t.Error("ReadSecretFromStdin(nil) should fail")
 	}
 }

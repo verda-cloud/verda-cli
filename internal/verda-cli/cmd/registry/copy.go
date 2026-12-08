@@ -552,7 +552,7 @@ func readBasicSourcePassword(opts *copyOptions, stdin io.Reader) (string, error)
 			ExitCode: cmdutil.ExitBadArgs,
 		}
 	}
-	pw, err := readSecretFromStdin(stdin)
+	pw, err := cmdutil.ReadSecretFromStdin(stdin)
 	if err != nil {
 		return "", &cmdutil.AgentError{
 			Code:     kindRegistryInvalidReference,

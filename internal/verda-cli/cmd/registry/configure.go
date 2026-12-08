@@ -16,9 +16,7 @@ package registry
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -313,7 +311,7 @@ func resolveRegistryInputs(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdu
 					"e.g. `docker login -u ... -p ... vccr.io` → --endpoint vccr.io.\n"+
 					"Or use --paste to supply the full command in one go.")
 		}
-		secret, err := readSecretFromStdin(ioStreams.In)
+		secret, err := cmdutil.ReadSecretFromStdin(ioStreams.In)
 		if err != nil {
 			return nil, err
 		}
@@ -428,22 +426,6 @@ func computeExpiry(days int) time.Time {
 		return time.Time{}
 	}
 	return time.Now().Add(time.Duration(days) * 24 * time.Hour).UTC().Round(time.Second)
-}
-
-// readSecretFromStdin reads the full stdin body and trims a single trailing
-// \r\n / \n / \r. Surrounding whitespace is otherwise preserved since the
-// secret may legitimately contain leading/trailing spaces.
-func readSecretFromStdin(r io.Reader) (string, error) {
-	if r == nil {
-		return "", errors.New("stdin is not available")
-	}
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return "", fmt.Errorf("read stdin: %w", err)
-	}
-	s := string(b)
-	s = strings.TrimRight(s, "\r\n")
-	return s, nil
 }
 
 // projectIDFromUsername extracts the <project-id> portion of a registry

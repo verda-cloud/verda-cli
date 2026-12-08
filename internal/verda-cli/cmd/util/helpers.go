@@ -148,3 +148,16 @@ func GPULabel(count int, desc string) string {
 	prefix := fmt.Sprintf("%dx ", count)
 	return prefix + strings.TrimPrefix(desc, prefix)
 }
+
+// ReadSecretFromStdin reads all of r and trims trailing \r / \n only: a secret
+// may legitimately start or end with spaces.
+func ReadSecretFromStdin(r io.Reader) (string, error) {
+	if r == nil {
+		return "", errors.New("stdin is not available")
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return "", fmt.Errorf("read stdin: %w", err)
+	}
+	return strings.TrimRight(string(b), "\r\n"), nil
+}
