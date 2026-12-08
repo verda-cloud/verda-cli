@@ -118,44 +118,43 @@ func runDoctor(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	return nil
 }
 
-// checkCredentials verifies that a credentials file exists and contains keys.
-// Without a usable file it still passes when the resolved client ID and secret
-// came from flags or env (VERDA_CLIENT_ID/SECRET), matching normal auth.
+// checkCredentials: once the client ID and secret are resolved (flags,
+// VERDA_CLIENT_ID/SECRET, config or the file), a missing file is not a failure.
 func checkCredentials(f cmdutil.Factory) checkResult {
 	name := "Credentials found"
 	auth := f.Options().AuthOptions
-	inline := checkResult{Name: name, Status: "ok", Detail: "client ID and secret from flags or environment"}
-	hasInline := auth.ClientID != "" && auth.ClientSecret != ""
+	resolved := strings.TrimSpace(auth.ClientID) != "" && strings.TrimSpace(auth.ClientSecret) != ""
 
-	credFile := auth.CredentialsFile
-	if credFile == "" {
-		var err error
-		credFile, err = clioptions.DefaultCredentialsFilePath()
-		if err != nil {
-			if hasInline {
-				return inline
-			}
-			return checkResult{Name: name, Status: "fail", Detail: err.Error()}
-		}
-	}
-
-	info, err := os.Stat(credFile)
+	credFile, problem := credentialsFileProblem(auth.CredentialsFile)
 	switch {
-	case (err != nil || info.IsDir()) && hasInline:
-		return inline
-	case os.IsNotExist(err):
-		return checkResult{Name: name, Status: "fail", Detail: shortPath(credFile) + " not found"}
-	case err != nil:
-		return checkResult{Name: name, Status: "fail", Detail: err.Error()}
-	case info.IsDir():
-		return checkResult{Name: name, Status: "fail", Detail: shortPath(credFile) + " is a directory"}
-	}
-
-	if auth.ClientID == "" || auth.ClientSecret == "" {
+	case problem != "" && resolved:
+		return checkResult{Name: name, Status: "ok", Detail: "client ID and secret from flags, environment or config"}
+	case problem != "":
+		return checkResult{Name: name, Status: "fail", Detail: problem}
+	case !resolved:
 		return checkResult{Name: name, Status: "warn", Detail: shortPath(credFile) + " exists but credentials are missing or incomplete"}
 	}
-
 	return checkResult{Name: name, Status: "ok", Detail: shortPath(credFile)}
+}
+
+// credentialsFileProblem resolves the credentials path and says why it is unusable, or "" if it is fine.
+func credentialsFileProblem(credFile string) (path, problem string) {
+	if credFile == "" {
+		var err error
+		if credFile, err = clioptions.DefaultCredentialsFilePath(); err != nil {
+			return "", err.Error()
+		}
+	}
+	info, err := os.Stat(credFile)
+	switch {
+	case os.IsNotExist(err):
+		return credFile, shortPath(credFile) + " not found"
+	case err != nil:
+		return credFile, err.Error()
+	case info.IsDir():
+		return credFile, shortPath(credFile) + " is a directory"
+	}
+	return credFile, ""
 }
 
 // checkAPIReachable sends a HEAD request to the API server.

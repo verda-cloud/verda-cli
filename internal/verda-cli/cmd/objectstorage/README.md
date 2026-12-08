@@ -243,7 +243,7 @@ omitted target returns the command help (or a structured error in `--agent`).
 
 | Command | Interactive trigger (on a TTY) | Flow |
 |---------|--------------------------------|------|
-| `configure` | any of `--access-key`/`--secret-key`/`--endpoint` missing | credential wizard |
+| `configure` | `--access-key` or `--secret-key` missing (never with `--secret-key-stdin`) | credential wizard |
 | `ls` | no argument | folder browser (drill in, per-object actions, multi-download) |
 | `cp` | no destination (and not a bare `s3://` download) | upload wizard (source → bucket → folder → confirm) |
 | `mb` | no argument | prompts for the new bucket name |
@@ -253,7 +253,7 @@ omitted target returns the command help (or a structured error in `--agent`).
 
 Notes:
 
-- **`configure` wizard**: triggers when `--access-key` or `--secret-key` is missing. Endpoint and region default (so `configure --access-key X --secret-key Y` is fully non-interactive); pass `--endpoint`/`--region`/`--profile`/`--credentials-file` to override.
+- **`configure` wizard**: triggers when `--access-key` or `--secret-key` is missing. `--secret-key-stdin` never opens it: stdin holds the secret, so `--access-key` is required with it. Endpoint and region default (so `configure --access-key X --secret-key Y` is fully non-interactive); pass `--endpoint`/`--region`/`--profile`/`--credentials-file` to override.
 - **Destructive prompts** (`rb`, `rm`): an interactive `prompter.Confirm()` with a red warning + preview runs before deletion unless `--yes` is passed — in both the flag and TUI paths. `cp`, `mv`, `sync`, `sync --delete` do not prompt (AWS convention — the verb itself is the commitment), though the interactive `mv` wizard adds a final confirm.
 - **`mv` interactive scope**: the wizard covers S3→S3 moves/renames only; local↔S3 moves still require both explicit arguments (a local path can't be picked in the TUI).
 - **`rm` interactive scope**: multi-select is scoped to one folder level; drill into subfolders to delete within them, or use `rm <prefix> --recursive` for bulk deletes across a whole prefix.

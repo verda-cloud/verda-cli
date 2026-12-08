@@ -106,7 +106,7 @@ func TestConfigureSecretKeyStdin(t *testing.T) {
 		args  []string
 		want  string
 	}{
-		{"s", []string{"--access-key", "AKIA", "--secret-key", "s", "--secret-key-stdin"}, "secret-key"},
+		{"s", []string{"--access-key", "AKIA", "--secret-key", "s", "--secret-key-stdin"}, "if any flags in the group"},
 		{"s", []string{"--secret-key-stdin"}, "--access-key is required"},
 		{"\n", []string{"--access-key", "AKIA", "--secret-key-stdin"}, "empty secret key"},
 	} {

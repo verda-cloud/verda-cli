@@ -49,6 +49,7 @@ func TestCheckCredentials(t *testing.T) {
 		{"file is a directory, env credentials", dir, "id", "secret", "ok"},
 		{"no file, no credentials", missing, "", "", "fail"},
 		{"no file, only client ID", missing, "id", "", "fail"},
+		{"no file, whitespace credentials", missing, " ", " ", "fail"},
 		{"file, credentials", present, "id", "secret", "ok"},
 		{"file, no credentials", present, "", "", "warn"},
 	}

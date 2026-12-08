@@ -240,7 +240,7 @@ func TestLoginClientSecretStdinErrors(t *testing.T) {
 		args  []string
 		want  string
 	}{
-		{"with --client-secret", "s", []string{"--client-id", "id", "--client-secret", "s", "--client-secret-stdin"}, "client-secret"},
+		{"with --client-secret", "s", []string{"--client-id", "id", "--client-secret", "s", "--client-secret-stdin"}, "if any flags in the group"},
 		{"without --client-id", "s", []string{"--client-secret-stdin"}, "--client-id is required"},
 		{"empty stdin", "\n", []string{"--client-id", "id", "--client-secret-stdin"}, "empty client secret"},
 	}

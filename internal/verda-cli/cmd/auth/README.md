@@ -53,7 +53,7 @@ verda auth show
 
 ## Interactive vs Non-Interactive
 
-The `login` command enters interactive wizard mode when `--client-id` or `--client-secret` are missing. The wizard prompts for all four fields in order: profile, base-url, client-id, client-secret. Fields already set via flags are skipped by the wizard (the `IsSet` callback controls this).
+The `login` command enters interactive wizard mode when `--client-id` or `--client-secret` are missing. The wizard prompts for all four fields in order: profile, base-url, client-id, client-secret. Fields already set via flags are skipped by the wizard (the `IsSet` callback controls this). `--client-secret-stdin` never opens the wizard: stdin holds the secret, so `--client-id` is required with it.
 
 `use` and `show` are always non-interactive.
 
