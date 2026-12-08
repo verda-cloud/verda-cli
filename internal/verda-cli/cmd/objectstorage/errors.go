@@ -59,24 +59,25 @@ func translateError(err error) error {
 
 // bucketCreateBlockedMsg: the S3 gateway refuses CreateBucket with 403 by design (CC-714);
 // drop this mapping once S3 bucket creation is allowed.
-const bucketCreateBlockedMsg = "bucket creation over S3 is not supported (403 Forbidden): create the bucket " +
+const bucketCreateBlockedMsg = "bucket creation over S3 is not supported (403 FORBIDDEN): create the bucket " +
 	"in the Verda console or with the cloud API (POST /v1/object-storage/buckets), then use it with verda object-storage"
 
-// translateCreateBucketError explains a 403 from CreateBucket;
-// bad keys (also 403) and everything else go through translateError.
+// translateCreateBucketError explains a plain 403 from CreateBucket. 403s with a specific
+// code (bad key, clock skew, expired token, ...) and everything else go through translateError.
 func translateCreateBucketError(err error) error {
+	var resp interface{ HTTPStatusCode() int }
+	if !errors.As(err, &resp) || resp.HTTPStatusCode() != http.StatusForbidden {
+		return translateError(err)
+	}
 	var apiErr smithy.APIError
 	if errors.As(err, &apiErr) {
 		switch apiErr.ErrorCode() {
-		case "InvalidAccessKeyId", "SignatureDoesNotMatch":
+		case "", "AccessDenied", "Forbidden":
+		default:
 			return translateError(err)
 		}
 	}
-	var resp interface{ HTTPStatusCode() int }
-	if errors.As(err, &resp) && resp.HTTPStatusCode() == http.StatusForbidden {
-		return cmdutil.NewAPIError(bucketCreateBlockedMsg, http.StatusForbidden)
-	}
-	return translateError(err)
+	return cmdutil.NewAPIError(bucketCreateBlockedMsg, http.StatusForbidden)
 }
 
 // isNoSuchUpload reports whether err is the S3/RGW NoSuchUpload (404) returned

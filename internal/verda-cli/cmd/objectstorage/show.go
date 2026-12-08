@@ -85,9 +85,9 @@ type showView struct {
 	Configured      bool     `json:"s3_configured"              yaml:"s3_configured"`
 	AccessKeyLoaded bool     `json:"access_key_loaded"          yaml:"access_key_loaded"`
 	SecretKeyLoaded bool     `json:"secret_key_loaded"          yaml:"secret_key_loaded"`
-	Endpoint        string   `json:"endpoint,omitempty"         yaml:"endpoint,omitempty"`
+	Endpoint        string   `json:"endpoint"                   yaml:"endpoint"`
 	EndpointDefault bool     `json:"endpoint_default,omitempty" yaml:"endpoint_default,omitempty"`
-	Region          string   `json:"region,omitempty"           yaml:"region,omitempty"`
+	Region          string   `json:"region"                     yaml:"region"`
 	RegionDefault   bool     `json:"region_default,omitempty"   yaml:"region_default,omitempty"`
 	Missing         []string `json:"missing,omitempty"          yaml:"missing,omitempty"`
 
@@ -134,7 +134,11 @@ func printShowText(ioStreams cmdutil.IOStreams, v *showView) {
 	if !v.found {
 		_, _ = fmt.Fprintf(ioStreams.Out, "s3_configured:     false\n")
 		_, _ = fmt.Fprintln(ioStreams.ErrOut)
-		_, _ = fmt.Fprintf(ioStreams.ErrOut, "No S3 credentials found for profile %q.\n", v.Profile)
+		if v.AccessKeyLoaded && v.SecretKeyLoaded {
+			_, _ = fmt.Fprintf(ioStreams.ErrOut, "Profile %q not found; keys from the environment also need VERDA_S3_ENDPOINT.\n", v.Profile)
+		} else {
+			_, _ = fmt.Fprintf(ioStreams.ErrOut, "No S3 credentials found for profile %q.\n", v.Profile)
+		}
 		_, _ = fmt.Fprintf(ioStreams.ErrOut, "Run 'verda object-storage configure' to set up S3 credentials.\n")
 		return
 	}

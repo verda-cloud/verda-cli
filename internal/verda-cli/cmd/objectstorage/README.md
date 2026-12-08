@@ -266,7 +266,7 @@ Key files:
 
 - `s3.go` — parent command registration
 - `configure.go`, `wizard.go`, `path.go` — credential setup wizard + flag mode + credentials file path resolution
-- `show.go` — credential status readout (no secrets)
+- `show.go` — credential status readout (no secrets); `-o json`/`yaml` and `--agent` print `showView` (`s3_configured`, `*_loaded`, effective `endpoint`/`region` with `*_default`, `missing`)
 - `client.go` — `API` interface (mockable SDK subset), `NewClient` factory, `resolveEndpoint`, `validateAuthMode`
 - `helper.go` — `clientBuilder` swap point for tests, `sdkS3Client` newtype wrapping `*s3.Client` into the `API` interface
 - `errors.go` — `translateError` mapping smithy error codes to `cmdutil.AgentError`

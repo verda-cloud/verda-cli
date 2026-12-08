@@ -83,7 +83,7 @@ S3-compatible object storage via the `object-storage` command (aliases `oss`, `d
 keys are prefixed `verda_s3_` and set up by `verda object-storage configure` (interactive,
 user-only — like `auth login`; never run it yourself, never handle the keys).
 
-1. **Check setup first:** `verda object-storage show` (prints text, not JSON). If it shows `s3_configured: false` (or `access_key_loaded: false`), tell the user to run `verda object-storage configure` (do NOT run it). Configured ⇔ `access_key_loaded: true`.
+1. **Check setup first:** `verda --agent object-storage show -o json`. If `s3_configured` is `false`, tell the user to run `verda object-storage configure` (do NOT run it); `missing` lists what is absent. An unset endpoint or region falls back to the default (`endpoint_default` / `region_default: true`), which is fine.
 2. **Then operate** (all support `--agent -o json`):
 
 | Question / intent | Command |
@@ -95,7 +95,7 @@ user-only — like `auth login`; never run it yourself, never handle the keys).
 | Copy / move within S3 | `verda --agent object-storage cp\|mv s3://b/a s3://b/c -o json` |
 | Mirror a directory | `verda --agent object-storage sync ./dir s3://bucket/prefix/ -o json` |
 | Delete object(s) | `verda --agent object-storage rm s3://bucket/key --yes -o json` |
-| Make / remove a bucket | `verda --agent object-storage mb\|rb s3://bucket -o json` (`rb` needs `--yes`) |
+| Make / remove a bucket | `verda --agent object-storage mb\|rb s3://bucket -o json` (`rb` needs `--yes`; `mb` currently fails with `API_ERROR` 403 by design: the user creates buckets in the console, do not retry) |
 | Time-limited share URL | `verda --agent object-storage presign s3://bucket/key -o json` |
 
 **Destructive (`rm`, `rb`):** require `--yes` in agent mode, else they return
