@@ -40,7 +40,7 @@ func (s *Server) registerContainerEnvTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("set_container_env",
-			mutatingTool(),
+			destructiveTool(),
 			mcp.WithDescription("Add or update environment variables on a running container deployment in place (no redeploy). New names are added, existing names are updated. Pass at least one of env / env_secrets. Plain values are visible to anyone who can describe the deployment: use env_secrets for anything sensitive. Returns the variables after the change."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 			mcp.WithArray("env", mcp.WithStringItems(), mcp.Description("Plain env vars as KEY=VALUE (KEY uppercase letters, digits, underscores)")),

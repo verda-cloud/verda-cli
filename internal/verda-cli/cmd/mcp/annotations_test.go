@@ -16,7 +16,8 @@ package mcp
 
 import "testing"
 
-// toolClass mirrors README's "Mutating?" column; a tool missing here fails the test.
+// toolClass mirrors README's "Mutating?" column. The test checks the hints each tool
+// sends against it, so a new tool fails until someone classifies it here.
 var toolClass = map[string]string{
 	"list_locations": "read", "list_instance_types": "read", "check_availability": "read",
 	"vm_availability": "read", "list_images": "read", "list_vms": "read", "describe_vm": "read",
@@ -30,12 +31,11 @@ var toolClass = map[string]string{
 
 	"add_ssh_key": "mutating", "create_volume": "mutating", "create_vm": "mutating",
 	"create_container": "mutating", "create_batchjob": "mutating", "scale_container": "mutating",
-	"set_container_env": "mutating",
 
 	"vm_action": "destructive", "container_action": "destructive", "batchjob_action": "destructive",
 	"delete_secret": "destructive", "delete_file_secret": "destructive",
 	"delete_registry_credentials": "destructive", "unset_container_env": "destructive",
-	"delete_registry_image": "destructive",
+	"delete_registry_image": "destructive", "set_container_env": "destructive",
 }
 
 func TestEveryToolDeclaresAnnotations(t *testing.T) {
@@ -46,14 +46,10 @@ func TestEveryToolDeclaresAnnotations(t *testing.T) {
 	for name, st := range tools {
 		class, ok := toolClass[name]
 		if !ok {
-			t.Errorf("tool %q has no annotation class: add it to toolClass and pass readOnlyTool(), mutatingTool() or destructiveTool()", name)
+			t.Errorf("tool %q is not classified: add it to toolClass and pass readOnlyTool(), mutatingTool() or destructiveTool()", name)
 			continue
 		}
 		a := st.Tool.Annotations
-		if a.ReadOnlyHint == nil || a.DestructiveHint == nil {
-			t.Errorf("%s: readOnlyHint/destructiveHint must be set", name)
-			continue
-		}
 		wantRO, wantDestructive := class == "read", class == "destructive"
 		if *a.ReadOnlyHint != wantRO || *a.DestructiveHint != wantDestructive {
 			t.Errorf("%s (%s): readOnlyHint=%v destructiveHint=%v, want %v/%v",

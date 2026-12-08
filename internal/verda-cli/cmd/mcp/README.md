@@ -48,7 +48,7 @@ Credentials are shared with the CLI — run `verda auth login` first in the same
 | `container_action` | **action-dependent** | `name`, `action` (`pause`/`resume`/`restart`/`purge_queue`/`delete`; required); `confirm`, `wait`, `timeout_ms` (delete) |
 | `scale_container` | **yes, billing** — `confirm:true` required | `name`, `confirm` (required); `min_replicas`, `max_replicas`, `concurrency`, `queue_preset`, `queue_load`, `cpu_util`, `gpu_util`, `scale_up_delay_seconds`, `scale_down_delay_seconds`, `request_ttl_seconds`, `wait`, `wait_timeout_seconds` |
 | `get_container_env` | no | `name` (required) |
-| `set_container_env` | yes (in place) | `name` (required); `env[]`, `env_secrets[]` (at least one) |
+| `set_container_env` | **yes, destructive** (overwrites existing values in place; not confirm-gated) | `name` (required); `env[]`, `env_secrets[]` (at least one) |
 | `unset_container_env` | **yes, destructive** — `confirm:true` required | `name`, `keys[]`, `confirm` (required) |
 | `list_batchjobs` | no | — |
 | `describe_batchjob` | no | `name` (required) |
@@ -59,7 +59,7 @@ Credentials are shared with the CLI — run `verda auth login` first in the same
 | `list_registry_tags` | no | `repository` (required); `limit` |
 | `delete_registry_image` | **yes, destructive** — `confirm:true` required | `target` (`REPOSITORY`, `REPOSITORY:TAG` or `REPOSITORY@DIGEST`), `confirm` (required) |
 
-Every tool carries MCP annotations that follow this column: "no" tools are `readOnlyHint: true`; additive, billing and in-place tools are `readOnlyHint: false, destructiveHint: false`; destructive and action-dependent tools are `destructiveHint: true`.
+Every tool carries MCP annotations that follow this column: "no" tools are `readOnlyHint: true`; additive and billing tools (including `scale_container`, whose previous settings it returns) are `readOnlyHint: false, destructiveHint: false`; destructive and action-dependent tools are `destructiveHint: true`.
 
 Hibernate is deprecated and will be removed in a future version. It discontinues compute and retains volumes. Retained volumes continue billing.
 
