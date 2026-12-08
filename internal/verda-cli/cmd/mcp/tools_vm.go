@@ -173,7 +173,9 @@ func (s *Server) handleVMAvailability(ctx context.Context, req mcp.CallToolReque
 			gpu := "—"
 			vram := ""
 			if isGPU {
-				gpu = fmt.Sprintf("%dx %s", t.GPU.NumberOfGPUs, t.GPU.Description)
+				count := fmt.Sprintf("%dx ", t.GPU.NumberOfGPUs)
+				// API descriptions usually carry the count already ("1x B200").
+				gpu = count + strings.TrimPrefix(t.GPU.Description, count)
 				vram = fmt.Sprintf("%dGB", t.GPUMemory.SizeInGigabytes)
 			}
 
