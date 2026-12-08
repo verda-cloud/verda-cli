@@ -18,6 +18,7 @@
 - **Modes**: no arguments on a TTY → checklist of the agents found (PATH or state; all agents when none is found), model checklist, one confirmation. Named agents → no prompt at all, even on a TTY (`resolveInputs` turns `interactive` off); models from `--model`, else state, else `defaultSetupModel`. Only `--rotate` in agent mode needs `--yes`.
 - **Profile key** (`clikey.go`): planned after `buildPlans` (needs the listed key ids); created only when the profile has no `verda_inference_api_key` or its id is gone; written with `options.WriteInferenceKeyToProfile` (atomic temp + rename, 0600, so a failed write never truncates other profiles); `remove` never touches it. Skipped when there is no credentials file path.
 - **Experimental agents** (`codex`) need `/v1/responses`, served only by the Global Router; hidden behind `--experimental-agents`. `remove` accepts it without the flag.
+- **Ownership** (`ownership.go`): setup and remove refuse (`UNSAFE_DIRECTORY`) when `$HOME`, the verda dir, a path env var (`pathEnvVars`) or the credentials file's directory (nearest existing parent) is owned by a uid other than the effective uid or root, or is world-writable. Writes follow symlinks and remove trusts state-file paths, so this is what stops `sudo verda inf setup` (sudo keeps `HOME` on macOS) from writing or deleting files for whoever controls that home. A new env var that moves a write path goes into `pathEnvVars`.
 - **Never point tests at a real home.** All paths come from `hostEnv`; tests use `newTestHost(t)` + the in-memory `fakeAPI`.
 
 ## Gotchas

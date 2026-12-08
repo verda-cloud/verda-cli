@@ -16,6 +16,7 @@ package inference
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,6 +38,9 @@ type hostEnv struct {
 	Hostname func() (string, error)
 	// Version returns `<bin> --version` output.
 	Version func(ctx context.Context, bin string) (string, error)
+	// Euid and FileOwner feed checkOwnership; nil skips the check.
+	Euid      func() int
+	FileOwner func(path string, fi fs.FileInfo) (uid int, ok bool)
 }
 
 func defaultHostEnv() (*hostEnv, error) {
@@ -49,13 +53,15 @@ func defaultHostEnv() (*hostEnv, error) {
 		return nil, err
 	}
 	return &hostEnv{
-		Home:     home,
-		VerdaDir: verdaDir,
-		GOOS:     runtime.GOOS,
-		Getenv:   os.Getenv,
-		LookPath: exec.LookPath,
-		Hostname: os.Hostname,
-		Version:  binaryVersion,
+		Home:      home,
+		VerdaDir:  verdaDir,
+		GOOS:      runtime.GOOS,
+		Getenv:    os.Getenv,
+		LookPath:  exec.LookPath,
+		Hostname:  os.Hostname,
+		Version:   binaryVersion,
+		Euid:      os.Geteuid,
+		FileOwner: fileOwner,
 	}, nil
 }
 

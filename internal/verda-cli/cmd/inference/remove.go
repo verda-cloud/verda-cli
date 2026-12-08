@@ -77,6 +77,9 @@ func newCmdRemove(f cmdutil.Factory, ioStreams cmdutil.IOStreams, envFn func() (
 			if err != nil {
 				return err
 			}
+			if err := env.checkOwnership(); err != nil {
+				return err
+			}
 			return runRemove(cmd, f, ioStreams, opts, env, args)
 		},
 	}

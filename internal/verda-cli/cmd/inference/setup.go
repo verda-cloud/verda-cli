@@ -203,6 +203,9 @@ func (r *setupRun) warn(msg string) {
 }
 
 func (r *setupRun) run(args []string) error {
+	if err := r.env.checkOwnership(r.credentialsFile()); err != nil {
+		return err
+	}
 	if ok, err := r.resolveInputs(args); err != nil || !ok {
 		return err
 	}

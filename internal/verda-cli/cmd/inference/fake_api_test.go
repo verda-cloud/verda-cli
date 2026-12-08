@@ -226,6 +226,8 @@ func newTestHost(t *testing.T) *testHost {
 			}
 			return h.version, nil
 		},
+		Euid:      os.Geteuid,
+		FileOwner: fileOwner,
 	}
 	h.initKimi()
 	return h
