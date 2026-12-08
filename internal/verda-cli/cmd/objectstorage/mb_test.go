@@ -18,15 +18,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 )
@@ -135,56 +132,5 @@ func TestMb_AlreadyExists(t *testing.T) {
 	}
 	if ae.Code != "VALIDATION_ERROR" {
 		t.Errorf("Code = %q, want VALIDATION_ERROR", ae.Code)
-	}
-}
-
-// s3ResponseError mimics the SDK's error chain for an S3 HTTP error response.
-func s3ResponseError(status int, code string) error {
-	return &awshttp.ResponseError{ResponseError: &smithyhttp.ResponseError{
-		Response: &smithyhttp.Response{Response: &http.Response{StatusCode: status}},
-		Err:      &smithy.GenericAPIError{Code: code, Message: code},
-	}}
-}
-
-func TestMb_ForbiddenExplainsBlockedCreation(t *testing.T) {
-	// no t.Parallel — clientBuilder mutation
-	tests := []struct {
-		name     string
-		err      error
-		wantCode string
-		wantText string
-	}{
-		{"403 AccessDenied", s3ResponseError(http.StatusForbidden, "AccessDenied"), "API_ERROR", "POST /v1/object-storage/buckets"},
-		{"403 without code", s3ResponseError(http.StatusForbidden, ""), "API_ERROR", "not supported"},
-		{"403 Forbidden code", s3ResponseError(http.StatusForbidden, "Forbidden"), "API_ERROR", "not supported"},
-		{"403 bad key stays auth", s3ResponseError(http.StatusForbidden, "InvalidAccessKeyId"), "AUTH_ERROR", ""},
-		{"403 clock skew passes through", s3ResponseError(http.StatusForbidden, "RequestTimeTooSkewed"), "", ""},
-		{"409 stays validation", s3ResponseError(http.StatusConflict, "BucketAlreadyExists"), "VALIDATION_ERROR", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			restore := withFakeClient(&mbFakeAPI{createBucketErr: tt.err})
-			defer restore()
-
-			cmd := NewCmdMb(cmdutil.NewTestFactory(nil), cmdutil.IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}})
-			cmd.SetArgs([]string{"s3://new-bucket"})
-			cmd.SetContext(context.Background())
-			cmd.SilenceUsage, cmd.SilenceErrors = true, true
-
-			err := cmd.Execute()
-			if err == nil {
-				t.Fatal("expected an error")
-			}
-			var ae *cmdutil.AgentError
-			if !errors.As(err, &ae) {
-				if tt.wantCode != "" {
-					t.Fatalf("expected *AgentError %s, got %T: %v", tt.wantCode, err, err)
-				}
-				return
-			}
-			if ae.Code != tt.wantCode || !strings.Contains(ae.Message, tt.wantText) {
-				t.Errorf("got %s %q, want %s containing %q", ae.Code, ae.Message, tt.wantCode, tt.wantText)
-			}
-		})
 	}
 }

@@ -152,14 +152,14 @@ Separate credentials from the main API (keys prefixed `verda_s3_`). Set up with
 
 | Command | Key Flags | Output Fields |
 |---------|-----------|---------------|
-| `verda object-storage show -o json` | `--profile` | `profile`, `credentials_file`, `env_overrides[]` (names only), `s3_configured`, `access_key_loaded`, `secret_key_loaded`, `endpoint`, `endpoint_default`, `region`, `region_default`, `missing[]`. Configured ⇔ `s3_configured: true` (both keys present; the default endpoint/region count) |
+| `verda object-storage show` | `--profile` | Text key:value (NOT JSON): `s3_configured: false` only when unset; otherwise `access_key_loaded`, `secret_key_loaded`, `endpoint`, `region`. Configured ⇔ `access_key_loaded: true` |
 | `verda object-storage ls -o json` | — (lists buckets) | `buckets[]`: `name`, `created_at` |
 | `verda object-storage ls s3://bucket[/prefix] -o json` | `--recursive`, `--human-readable`, `--summarize` | `objects[]`: `key`, `size`, `modified`; `common_prefixes[]` |
 | `verda object-storage cp <src> <dst> -o json` | `--recursive`, `--include`, `--exclude`, `--content-type`, `--part-size`, `--concurrency`, `--no-resume`, `--dryrun` | `transfers[]`: `source`, `destination`, `bytes`, `status`; `summary` |
 | `verda object-storage mv <src> <dst> -o json` | same as `cp` (minus resume flags) | same as `cp` (`status: "moved"`) |
 | `verda object-storage rm s3://bucket/key -o json` | `--recursive`, `--include`, `--exclude`, `--dryrun`, **`--yes`** | `deleted[]`, `errors[]`, `dryrun` |
 | `verda object-storage sync <src> <dst> -o json` | `--delete`, `--exact-timestamps`, `--include`, `--exclude`, `--dryrun` | `transfers[]`, `deleted[]`, `summary` |
-| `verda object-storage mb s3://bucket -o json` | — | `bucket`, `created`. Currently fails with `API_ERROR` 403 by design (S3 bucket creation is blocked): buckets are created in the console; do not retry |
+| `verda object-storage mb s3://bucket -o json` | — | `bucket`, `created` |
 | `verda object-storage rb s3://bucket -o json` | `--force` (empty first), **`--yes`** | `bucket`, `removed`, `objects_deleted` |
 | `verda object-storage presign s3://bucket/key -o json` | `--expires-in` (e.g. `15m`, `24h`; default `1h`) | `url`, `expires_at` (table mode prints the bare URL to stdout) |
 

@@ -34,7 +34,6 @@ type configureOptions struct {
 	CredentialsFile string
 	AccessKey       string
 	SecretKey       string
-	SecretKeyStdin  bool
 	Endpoint        string
 	Region          string
 }
@@ -84,11 +83,6 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 			  --secret-key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLE \
 			  --endpoint https://objects.lab.verda.storage
 
-			# Secret key on stdin (keeps it out of shell history and ps)
-			printf '%s' "$SECRET_KEY" | verda object-storage configure \
-			  --access-key AKIA1234567890EXAMPLE \
-			  --secret-key-stdin
-
 			# Different profile
 			verda object-storage configure \
 			  --profile staging \
@@ -98,21 +92,6 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if opts.SecretKeyStdin {
-				// Stdin is the secret, so the wizard cannot prompt for a missing access key.
-				if strings.TrimSpace(opts.AccessKey) == "" {
-					return cmdutil.UsageErrorf(cmd, "--access-key is required with --secret-key-stdin")
-				}
-				secret, err := cmdutil.ReadSecretFromStdin(ioStreams.In)
-				if err != nil {
-					return err
-				}
-				if strings.TrimSpace(secret) == "" {
-					return cmdutil.UsageErrorf(cmd, "empty secret key read from stdin")
-				}
-				opts.SecretKey = secret
-			}
-
 			// Only the keys gate the wizard — endpoint/region have defaults, so
 			// `configure --access-key X --secret-key Y` is fully non-interactive.
 			if strings.TrimSpace(opts.AccessKey) == "" || strings.TrimSpace(opts.SecretKey) == "" {
@@ -183,8 +162,6 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 	flags.StringVar(&opts.CredentialsFile, "credentials-file", "", "Path to the shared credentials file")
 	flags.StringVar(&opts.AccessKey, "access-key", "", "S3 access key ID")
 	flags.StringVar(&opts.SecretKey, "secret-key", "", "S3 secret access key")
-	flags.BoolVar(&opts.SecretKeyStdin, "secret-key-stdin", false, "Read the S3 secret access key from stdin")
-	cmd.MarkFlagsMutuallyExclusive("secret-key", "secret-key-stdin")
 	flags.StringVar(&opts.Endpoint, "endpoint", "", "S3 endpoint URL")
 	flags.StringVar(&opts.Region, "region", opts.Region, "S3 region")
 

@@ -141,8 +141,6 @@ The Verda Cloud API returned an error not covered by a more specific code.
 
 **Agent action:** Show the error to the user. May be transient (retry) or permanent.
 
-`verda object-storage mb` returns `API_ERROR` with `details.status` 403 when the S3 gateway refuses bucket creation, which it does by design. The message says bucket creation over S3 is not supported. Do not retry: ask the user to create the bucket in the Verda console or with the cloud API (`POST /v1/object-storage/buckets`). Bad S3 keys on `mb` still return `AUTH_ERROR`.
-
 ### `NOT_FOUND`
 
 **Exit code:** 5

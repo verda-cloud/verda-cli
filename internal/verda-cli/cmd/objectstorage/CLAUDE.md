@@ -37,9 +37,7 @@ endpoint) still gates, so a partial env fails loudly instead of half-overriding.
 
 `show` uses the same resolver and prints an `env_overrides:` line naming the
 variables in play (**names only, never values**) — without it, `show` would
-report "not configured" for an env-only setup that `ls`/`cp` handle fine. It
-shows an unset endpoint/region as `DefaultEndpoint` / `defaultRegion` with a
-`(default)` suffix and reports only missing keys, matching `NewClient`. `-o json`/`yaml` (and `--agent`) print `showView` instead: `s3_configured`, `*_loaded` flags, effective `endpoint`/`region` with `*_default`, and `missing`; key material never appears, and no prose goes to stderr.
+report "not configured" for an env-only setup that `ls`/`cp` handle fine.
 `wizard.go`'s profile picker deliberately does *not* apply the overlay: it
 enumerates what is in the file, and an overlay there would invent a profile.
 
@@ -47,7 +45,7 @@ enumerates what is in the file, and an overlay there would invent a profile.
 S3 commands are in `skipCredentialResolution` (see `cmd/cmd.go`), so `Options.Complete()` never runs and `AuthOptions.Profile` stays empty. `loadCredsFromFactory` in `helper.go` therefore falls back to `defaultProfileName` ("default") when `Profile == ""`. Without this, `LoadS3CredentialsForProfile(path, "")` would load ini.v1's synthetic `DEFAULT` section instead of the user's `[default]` section, and `s3 ls`/`cp`/etc. would falsely report "no S3 credentials configured" right after a successful `s3 configure`. `s3 show` applies the same fallback inline.
 
 ### Error translation
-Every SDK response error is funneled through `translateError` in `errors.go`, which maps smithy codes (`NoSuchBucket`, `NoSuchKey`, `BucketAlreadyExists`, `AccessDenied`, auth errors, etc.) to project-wide `cmdutil.AgentError` kinds. Smithy imports are isolated to `errors.go`; command files never import `smithy-go` directly. `mb` uses `translateCreateBucketError` instead: the S3 gateway refuses CreateBucket with 403 (FORBIDDEN) by design (CC-714), so a 403 there becomes an `API_ERROR` pointing at the console / `POST /v1/object-storage/buckets` rather than `AUTH_ERROR`. Only a 403 with no code, `AccessDenied` or `Forbidden` is mapped; 403s with a specific code (`InvalidAccessKeyId`, `SignatureDoesNotMatch`, `RequestTimeTooSkewed`, ...) go through `translateError`.
+Every SDK response error is funneled through `translateError` in `errors.go`, which maps smithy codes (`NoSuchBucket`, `NoSuchKey`, `BucketAlreadyExists`, `AccessDenied`, auth errors, etc.) to project-wide `cmdutil.AgentError` kinds. Smithy imports are isolated to `errors.go`; command files never import `smithy-go` directly.
 
 ### Test client injection
 Package-level `clientBuilder` in `helper.go` is swapped in tests via the `withFakeClient(API)` helper defined in `ls_test.go`. Subcommand tests use fake `API` implementations that embed the `API` interface and override only the methods under test. The same swap pattern applies to:
