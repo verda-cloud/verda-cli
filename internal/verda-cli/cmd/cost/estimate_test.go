@@ -106,6 +106,10 @@ func TestInstanceDescription(t *testing.T) {
 	if desc != "1x V100, 16GB VRAM, 64GB RAM" {
 		t.Fatalf("unexpected GPU description: %q", desc)
 	}
+	gpu.GPU.Description = "1x V100"
+	if desc = instanceDescription(gpu); desc != "1x V100, 16GB VRAM, 64GB RAM" {
+		t.Fatalf("count repeated in GPU description: %q", desc)
+	}
 
 	cpu := &verda.InstanceTypeInfo{
 		CPU:    verda.InstanceCPU{NumberOfCores: 4},

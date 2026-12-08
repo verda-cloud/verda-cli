@@ -148,8 +148,7 @@ func runAvailability(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IO
 			gpu := "—"
 			vram := ""
 			if t.GPU.NumberOfGPUs > 0 {
-				gpuDesc := cleanGPUDescription(t.GPU.NumberOfGPUs, t.GPU.Description)
-				gpu = fmt.Sprintf("%dx %s", t.GPU.NumberOfGPUs, gpuDesc)
+				gpu = cmdutil.GPULabel(t.GPU.NumberOfGPUs, t.GPU.Description)
 				vram = fmt.Sprintf("%dGB", t.GPUMemory.SizeInGigabytes)
 			}
 

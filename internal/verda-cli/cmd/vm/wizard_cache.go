@@ -232,7 +232,7 @@ func matchesKind(instanceType, kind string) bool {
 
 func formatGPU(t *verda.InstanceTypeInfo) string {
 	if t.GPU.NumberOfGPUs > 0 {
-		return fmt.Sprintf("%dx %s", t.GPU.NumberOfGPUs, t.GPU.Description)
+		return cmdutil.GPULabel(t.GPU.NumberOfGPUs, t.GPU.Description)
 	}
 	return fmt.Sprintf("%d cores", t.CPU.NumberOfCores)
 }

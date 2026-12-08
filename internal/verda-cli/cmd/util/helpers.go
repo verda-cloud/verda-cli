@@ -142,3 +142,9 @@ func IsCPUInstanceType(instanceType string) bool {
 	upper := strings.ToUpper(instanceType)
 	return strings.HasPrefix(upper, "CPU.") || strings.HasPrefix(upper, "CPU-")
 }
+
+// GPULabel: "<count>x <desc>"; API descriptions often carry the count already ("1x B200"), so it is not repeated.
+func GPULabel(count int, desc string) string {
+	prefix := fmt.Sprintf("%dx ", count)
+	return prefix + strings.TrimPrefix(desc, prefix)
+}

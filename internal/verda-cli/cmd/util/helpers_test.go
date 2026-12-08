@@ -97,3 +97,23 @@ func TestIsCPUInstanceType(t *testing.T) {
 		}
 	}
 }
+
+func TestGPULabel(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		count int
+		desc  string
+		want  string
+	}{
+		{1, "1x B200 180GB", "1x B200 180GB"},
+		{1, "B200 180GB", "1x B200 180GB"},
+		{8, "8x H100 SXM5 80GB", "8x H100 SXM5 80GB"},
+		{8, "1x H100", "8x 1x H100"},
+	}
+	for _, tt := range tests {
+		if got := GPULabel(tt.count, tt.desc); got != tt.want {
+			t.Errorf("GPULabel(%d, %q) = %q, want %q", tt.count, tt.desc, got, tt.want)
+		}
+	}
+}

@@ -21,6 +21,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
+
+	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 )
 
 // formatImageLabel returns a display string for the image field.
@@ -33,13 +35,6 @@ func formatImageLabel(slug, osName string) string {
 		return slug
 	}
 	return slug + " (" + osName + ")"
-}
-
-// cleanGPUDescription strips the leading "Nx " count prefix from the API GPU
-// description when it matches the GPU count, avoiding duplication like "1x 1x H100".
-func cleanGPUDescription(gpuCount int, desc string) string {
-	prefix := fmt.Sprintf("%dx ", gpuCount)
-	return strings.TrimPrefix(desc, prefix)
 }
 
 // statusColor returns a lipgloss color for the instance status.
@@ -80,10 +75,9 @@ func renderInstanceCard(inst *verda.Instance, volumes ...verda.Volume) string {
 	}
 
 	if inst.GPU.NumberOfGPUs > 0 {
-		gpuDesc := cleanGPUDescription(inst.GPU.NumberOfGPUs, inst.GPU.Description)
 		lines = append(lines, struct{ label, value string }{
-			"Compute", fmt.Sprintf("%dx %s, %dGB VRAM, %dGB RAM",
-				inst.GPU.NumberOfGPUs, gpuDesc,
+			"Compute", fmt.Sprintf("%s, %dGB VRAM, %dGB RAM",
+				cmdutil.GPULabel(inst.GPU.NumberOfGPUs, inst.GPU.Description),
 				inst.GPUMemory.SizeInGigabytes, inst.Memory.SizeInGigabytes),
 		})
 	} else {

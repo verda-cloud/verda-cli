@@ -241,8 +241,8 @@ func (e *Estimate) computeTotals() {
 
 func instanceDescription(info *verda.InstanceTypeInfo) string {
 	if info.GPU.NumberOfGPUs > 0 {
-		return fmt.Sprintf("%dx %s, %dGB VRAM, %dGB RAM",
-			info.GPU.NumberOfGPUs, info.GPU.Description,
+		return fmt.Sprintf("%s, %dGB VRAM, %dGB RAM",
+			cmdutil.GPULabel(info.GPU.NumberOfGPUs, info.GPU.Description),
 			info.GPUMemory.SizeInGigabytes, info.Memory.SizeInGigabytes)
 	}
 	return fmt.Sprintf("%d CPU, %dGB RAM",
