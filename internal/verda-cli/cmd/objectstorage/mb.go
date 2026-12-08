@@ -88,7 +88,7 @@ func runMb(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, a
 		sp.Stop("")
 	}
 	if err != nil {
-		return translateError(err)
+		return translateCreateBucketError(err)
 	}
 
 	cmdutil.DebugJSON(ioStreams.ErrOut, f.Debug(), "CreateBucket response:", out)
