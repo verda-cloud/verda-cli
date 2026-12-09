@@ -53,7 +53,7 @@ const (
 // malformed JSON. An unterminated value (a body cut short) is redacted to the
 // end of the text instead of passing through.
 var sensitiveJSONFieldRe = regexp.MustCompile(
-	`("(?i:client_secret|secret_access_key|service_account_key|value_or_reference_to_secret|base64_content|docker_config_json|jupyter_token|access_token|refresh_token|id_token|password|api_key|bearer|authorization|kubeconfig|value|script|startup_script)")(\s*:\s*)"(?:[^"\\]|\\.)*\\?(?:"|$)`)
+	`("(?i:client_secret|secret_access_key|service_account_key|value_or_reference_to_secret|base64_content|docker_config_json|jupyter_token|access_token|refresh_token|id_token|password|api_key|bearer|authorization|kubeconfig|value|script|startup_script|host_data|id_block|id_auth|mr_config_id|mr_owner|mr_owner_config)")(\s*:\s*)"(?:[^"\\]|\\.)*\\?(?:"|$)`)
 
 // sensitiveFormFieldRe matches name=value pairs in form-encoded bodies whose
 // values are secrets. The SDK retries /oauth2/token form-encoded when the API

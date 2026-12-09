@@ -79,6 +79,7 @@ type createOptions struct {
 	Contract        string
 	Pricing         string
 	StartupScriptID string
+	launchSecurity  launchSecurity
 	ExistingVolumes []string
 	VolumeSpecs     []string
 	IsSpot          bool
@@ -153,6 +154,10 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 			  --os-volume-size 100 \
 			  --hostname gpu-runner \
 			  --ssh-key ssh_key_123
+
+			# Add raw SEV-SNP launch files to a confidential VM template
+			verda vm create --from snp-vm --host-data-file host-data.bin \
+			  --id-block-file id-block.bin --id-auth-file id-auth.bin
 		`),
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -183,6 +188,7 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 	flags.StringVar(&opts.Pricing, "pricing", "", "Pricing mode string accepted by the API, for example FIXED_PRICE")
 	flags.StringVar(&opts.StartupScriptID, "startup-script", "", "Startup script ID to attach")
 	flags.StringVar(&opts.StartupScriptID, "startup-script-id", "", "Alias of --startup-script")
+	opts.launchSecurity.addFlags(cmd)
 	flags.StringSliceVar(&opts.ExistingVolumes, "existing-volume", nil, "Existing volume ID to attach; repeat the flag for multiple volumes")
 	flags.StringArrayVar(&opts.VolumeSpecs, "volume", nil, "Create and attach a new volume using name:size:type[:location[:on-spot-discontinue]]")
 	flags.BoolVar(&opts.IsSpot, "is-spot", false, "Request a spot instance")
@@ -211,7 +217,10 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 }
 
 func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, opts *createOptions) error {
-	// Verify credentials are available before doing anything.
+	security, err := opts.launchSecurity.forRequest()
+	if err != nil {
+		return cmdutil.UsageErrorf(cmd, "%v", err)
+	}
 	client, err := f.VerdaClient()
 	if err != nil {
 		return err
@@ -227,10 +236,11 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		return err
 	}
 
-	req, err := opts.request()
+	base, err := opts.request()
 	if err != nil {
 		return cmdutil.UsageErrorf(cmd, "%v", err)
 	}
+	req := createInstanceRequest{CreateInstanceRequest: base, LaunchSecurity: security}
 
 	cmdutil.DebugJSON(ioStreams.ErrOut, f.Debug(), "Request payload:", req)
 
@@ -242,7 +252,7 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	defer createCancel()
 
 	instance, err := cmdutil.WithSpinner(createCtx, f.Status(), "Creating VM instance...", func(ctx context.Context) (*verda.Instance, error) {
-		return client.Instances.Create(createCtx, req)
+		return req.create(ctx, client)
 	})
 	if err != nil {
 		return err
