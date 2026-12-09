@@ -21,6 +21,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	clioptions "github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
 
 const backupSuffix = ".verda-bak"
@@ -37,19 +39,21 @@ func readFileIfExists(path string) (data []byte, exists bool, err error) {
 	return data, true, nil
 }
 
-// resolveWritePath follows symlinks so dotfile-manager links keep pointing at
-// the real file instead of being replaced by a regular file on rename.
+// resolveWritePath follows symlinks, dangling ones included, so dotfile-manager
+// links keep pointing at the real file instead of being replaced by a regular
+// file on rename. A loop resolves to path itself; writeFileAtomic refuses it.
 func resolveWritePath(path string) string {
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		return target
-	}
-	return path
+	target, _ := clioptions.ResolveSymlinks(path)
+	return target
 }
 
 // writeFileAtomic writes via a temp file in the same directory and renames it
 // over path. An existing file keeps its mode unless forceMode is set.
 func writeFileAtomic(path string, data []byte, mode fs.FileMode, forceMode bool) error {
-	path = resolveWritePath(path)
+	path, err := clioptions.ResolveSymlinks(path)
+	if err != nil {
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("cannot create directory %s: %w", dir, err)
@@ -94,6 +98,12 @@ func backupOnce(path string, data []byte) (string, error) {
 		return "", err
 	}
 	return backup, nil
+}
+
+// removeTarget deletes the file a symlink at path points to, keeping the link
+// (setup wrote through it), or path itself.
+func removeTarget(path string) error {
+	return removeFileIfExists(resolveWritePath(path))
 }
 
 func removeFileIfExists(path string) error {

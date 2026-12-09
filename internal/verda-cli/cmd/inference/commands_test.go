@@ -194,7 +194,8 @@ func TestNormalizeBaseURL(t *testing.T) {
 			t.Errorf("normalizeBaseURL(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"inference.verda.com", "ftp://x", ""} {
+	// Agents append API paths to the URL, so a query or fragment would swallow them.
+	for _, bad := range []string{"inference.verda.com", "ftp://x", "", "https://x.example?a=1", "https://x.example/#f", "https://x.example?"} {
 		if _, err := normalizeBaseURL(bad); err == nil {
 			t.Errorf("normalizeBaseURL(%q) accepted", bad)
 		}

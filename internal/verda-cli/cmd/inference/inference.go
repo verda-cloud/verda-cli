@@ -162,6 +162,10 @@ func normalizeBaseURL(raw string) (string, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", cmdutil.NewValidationError("inference-url", fmt.Sprintf("%q is not an http(s) URL", raw))
 	}
+	// Agents append their API paths, which would land inside a query or fragment.
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
+		return "", cmdutil.NewValidationError("inference-url", fmt.Sprintf("%q has a query or fragment; give the base URL only", raw))
+	}
 	s := strings.TrimRight(u.String(), "/")
 	s = strings.TrimSuffix(s, "/v1")
 	return s, nil

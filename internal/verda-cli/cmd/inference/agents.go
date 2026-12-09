@@ -332,7 +332,7 @@ func applyChanges(changes []fileChange, prev *agentRecord) ([]fileRecord, fileUn
 func applyWrite(c *fileChange, prevRec, rec *fileRecord, undo *fileUndo) error {
 	if c.action() == actionUnchanged {
 		if c.Secret {
-			return ensureMode(c.Path, 0o600)
+			return ensureMode(c.Path, c.Mode)
 		}
 		return nil
 	}
@@ -350,14 +350,14 @@ func applyWrite(c *fileChange, prevRec, rec *fileRecord, undo *fileUndo) error {
 
 func applyDelete(c *fileChange, undo *fileUndo) error {
 	if c.RestoreFrom == "" {
-		return undo.change(c.Path, func() error { return removeFileIfExists(c.Path) })
+		return undo.change(c.Path, func() error { return removeTarget(c.Path) })
 	}
 	data, exists, err := readFileIfExists(c.RestoreFrom)
 	if err != nil {
 		return err
 	}
 	if !exists {
-		return undo.change(c.Path, func() error { return removeFileIfExists(c.Path) })
+		return undo.change(c.Path, func() error { return removeTarget(c.Path) })
 	}
 	mode := fs.FileMode(0o600)
 	if st, err := os.Stat(c.RestoreFrom); err == nil {

@@ -81,6 +81,29 @@ func TestWriteInferenceKeyToProfileFailureKeepsOriginal(t *testing.T) {
 	}
 }
 
+// A dangling link (dotfiles not written yet) keeps its link; the target is created.
+func TestWriteInferenceKeyToProfileFollowsDanglingSymlink(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == windowsOS {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real-credentials")
+	link := filepath.Join(dir, "credentials")
+	if err := os.Symlink("real-credentials", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteInferenceKeyToProfile(link, "default", "dc_test", "key-1"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the symlink was replaced by a regular file (err %v)", err)
+	}
+	if got, err := LoadSharedCredentialsForProfile(target, "default"); err != nil || got.InferenceAPIKey != "dc_test" {
+		t.Errorf("target not written: %+v (err %v)", got, err)
+	}
+}
+
 func TestWriteInferenceKeyToProfileFollowsSymlink(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == windowsOS {

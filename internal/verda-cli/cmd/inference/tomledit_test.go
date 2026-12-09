@@ -95,6 +95,58 @@ func TestReplaceTOMLTablesInPlaceKeepsFollowingTables(t *testing.T) {
 	}
 }
 
+// Triple quotes in comments or escaped in strings do not open a multi-line
+// string, so the headers after them are still found.
+func TestReplaceTOMLTablesIgnoresQuotesInCommentsAndEscapes(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{
+		`# use """ for long text` + "\n",
+		`# '''` + "\n",
+		`note = "a\"\"\"b" # "` + "\n",
+		`note = 'x"""y'` + "\n",
+		`note = """` + "\n" + `one\"""` + "\n" + `two""""` + "\n",
+		`note = '''` + "\n" + `a """ b` + "\n" + `'''` + "\n",
+	} {
+		in := "[providers.verda]\n" + line + "type = \"x\"\n\n[other]\nx = 1\n"
+		if _, err := parseTOMLDoc("c.toml", []byte(in)); err != nil {
+			t.Fatalf("test input %q: %v", in, err)
+		}
+		if out := replaceTOMLTables(in, ownsVerda, ""); out != "\n[other]\nx = 1\n" {
+			t.Errorf("line %q: removal gave %q", line, out)
+		}
+	}
+	// A header-like line inside a multi-line string is still data.
+	in := "[providers.verda]\nnote = \"\"\"\n[other]\n\"\"\"\n"
+	if out := replaceTOMLTables(in, ownsVerda, ""); out != "" {
+		t.Errorf("multi-line string: %q", out)
+	}
+}
+
+// The backstop behind the scanner: only our tables may differ.
+func TestSameExceptOwned(t *testing.T) {
+	t.Parallel()
+	parse := func(s string) map[string]any {
+		doc, err := parseTOMLDoc("c.toml", []byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	before := parse("[providers.verda]\ntype = \"x\"\n\n[other]\nx = 1\n")
+	if !sameExceptOwned(before, parse("[other]\nx = 1\n"), ownsVerda) {
+		t.Error("removing only providers.verda was rejected")
+	}
+	if !sameExceptOwned(before, parse("[providers.verda]\ntype = \"y\"\n\n[other]\nx = 1\n"), ownsVerda) {
+		t.Error("replacing only providers.verda was rejected")
+	}
+	if sameExceptOwned(before, parse("[providers.verda]\ntype = \"x\"\n"), ownsVerda) {
+		t.Error("losing [other] was accepted")
+	}
+	if sameExceptOwned(before, parse("[providers.verda]\n\n[other]\nx = 2\n"), ownsVerda) {
+		t.Error("changing [other] was accepted")
+	}
+}
+
 func TestEditTOMLRejectsInlineDuplicate(t *testing.T) {
 	t.Parallel()
 	in := "providers = { verda = { type = \"x\" } }\n"

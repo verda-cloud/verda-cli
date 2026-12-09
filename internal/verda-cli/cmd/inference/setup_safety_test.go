@@ -44,6 +44,20 @@ func readOnlyDir(t *testing.T, dir string) (restore func()) {
 
 // Kimi gets the key inline, so its config must end up 0600 even when it was
 // world-readable before, and a no-op re-run must repair a loosened mode.
+// A no-op re-run repairs secret modes without making the wrapper non-executable.
+func TestSetupRerunKeepsClaudeWrapperExecutable(t *testing.T) {
+	t.Parallel()
+	skipWithoutUnixPerms(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	for range 2 {
+		if _, _, err := runInference(t, api, h, runOpts{}, "setup", "claude-code", "--model", "kimi-k2"); err != nil {
+			t.Fatal(err)
+		}
+		assertMode(t, claudeWrapperPath(h.env), 0o755)
+		assertMode(t, claudeCodeSettingsPath(h.env), 0o600)
+	}
+}
+
 func TestSetupKimiConfigIsSecret(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == goosWindows {

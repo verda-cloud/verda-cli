@@ -16,7 +16,9 @@ package inference
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,7 +26,8 @@ import (
 )
 
 // TOML edits are text-level: our tables are cut out and re-inserted so every
-// byte outside them survives. go-toml only validates the result.
+// byte outside them survives. go-toml validates the result and checks that
+// nothing outside our tables changed.
 
 var tomlHeaderRe = regexp.MustCompile(`^\s*\[\[?\s*(.+?)\s*\]\]?\s*(#.*)?$`)
 
@@ -148,12 +151,14 @@ func isBlankOrCommentLine(l string) bool {
 	return t == "" || strings.HasPrefix(t, "#")
 }
 
-// scanTOMLHeaders skips lines inside multi-line strings, where "[x]" is data.
+// scanTOMLHeaders finds table headers outside multi-line strings, where
+// "[x]" is data. Strings and comments are tokenized, so quotes inside a
+// comment or escaped in a string do not toggle the state.
 func scanTOMLHeaders(lines []string) []tomlHeader {
 	var headers []tomlHeader
-	inBasic, inLiteral := false, false
+	open := "" // the delimiter of the multi-line string we are in
 	for i, l := range lines {
-		if !inBasic && !inLiteral {
+		if open == "" {
 			if m := tomlHeaderRe.FindStringSubmatch(strings.TrimRight(l, "\r\n")); m != nil {
 				if key, ok := parseTOMLKey(m[1]); ok {
 					headers = append(headers, tomlHeader{line: i, key: key})
@@ -161,14 +166,65 @@ func scanTOMLHeaders(lines []string) []tomlHeader {
 				}
 			}
 		}
-		if !inLiteral && strings.Count(l, `"""`)%2 == 1 {
-			inBasic = !inBasic
-		}
-		if !inBasic && strings.Count(l, `'''`)%2 == 1 {
-			inLiteral = !inLiteral
-		}
+		open = scanTOMLLine(l, open)
 	}
 	return headers
+}
+
+// scanTOMLLine returns the multi-line string delimiter still open at the end of l.
+func scanTOMLLine(l, open string) string {
+	for i := 0; i < len(l); {
+		if open != "" {
+			switch {
+			case open == `"""` && l[i] == '\\':
+				i += 2
+			case strings.HasPrefix(l[i:], open):
+				// Up to two quotes before the delimiter belong to the string: """"" closes after "".
+				n := 3
+				for n < 5 && i+n < len(l) && l[i+n] == open[0] {
+					n++
+				}
+				i += n
+				open = ""
+			default:
+				i++
+			}
+			continue
+		}
+		switch {
+		case l[i] == '#':
+			return ""
+		case strings.HasPrefix(l[i:], `"""`), strings.HasPrefix(l[i:], `'''`):
+			open = l[i : i+3]
+			i += 3
+		case l[i] == '"':
+			i = skipTOMLBasic(l, i+1)
+		case l[i] == '\'':
+			if end := strings.IndexByte(l[i+1:], '\''); end >= 0 {
+				i += end + 2
+			} else {
+				i = len(l)
+			}
+		default:
+			i++
+		}
+	}
+	return open
+}
+
+// skipTOMLBasic returns the index after the closing quote of a one-line basic string.
+func skipTOMLBasic(l string, i int) int {
+	for i < len(l) {
+		switch l[i] {
+		case '\\':
+			i += 2
+		case '"':
+			return i + 1
+		default:
+			i++
+		}
+	}
+	return len(l)
 }
 
 // replaceTOMLTables cuts every table whose header owned() claims (plus the
@@ -280,12 +336,41 @@ func renderTOMLKVs(kvs []tomlKV) string {
 // editTOMLFile replaces our tables in data and validates both input and result,
 // so a file we cannot parse is never rewritten.
 func editTOMLFile(path string, data []byte, owned func([]string) bool, block string) ([]byte, error) {
-	if _, err := parseTOMLDoc(path, data); err != nil {
+	before, err := parseTOMLDoc(path, data)
+	if err != nil {
 		return nil, err
 	}
 	out := []byte(replaceTOMLTables(string(data), owned, block))
-	if _, err := parseTOMLDoc(path, out); err != nil {
+	after, err := parseTOMLDoc(path, out)
+	if err != nil {
 		return nil, fmt.Errorf("refusing to write %s: the edit would not parse (are verda entries defined inline?): %w", path, err)
 	}
+	if !sameExceptOwned(before, after, owned) {
+		return nil, fmt.Errorf("refusing to write %s: the edit would change settings outside the verda entries", path)
+	}
 	return out, nil
+}
+
+// sameExceptOwned: before and after hold the same settings once the tables
+// owned() claims, and tables left empty by that, are taken out of both.
+func sameExceptOwned(before, after map[string]any, owned func([]string) bool) bool {
+	return reflect.DeepEqual(withoutOwned(before, nil, owned), withoutOwned(after, nil, owned))
+}
+
+func withoutOwned(m map[string]any, prefix []string, owned func([]string) bool) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		key := append(slices.Clone(prefix), k)
+		if owned(key) {
+			continue
+		}
+		if sub, ok := v.(map[string]any); ok {
+			v = withoutOwned(sub, key, owned)
+			if len(v.(map[string]any)) == 0 {
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
 }

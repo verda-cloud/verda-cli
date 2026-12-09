@@ -116,8 +116,9 @@ func MkdirSecure(dir string) error {
 // the same directory, so a failed or interrupted write leaves the old file
 // whole. A symlinked path keeps its link and the target is replaced.
 func writeFileAtomicSecure(path string, data []byte) error {
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
+	path, err := ResolveSymlinks(path)
+	if err != nil {
+		return fmt.Errorf("cannot write %s: %w", path, err)
 	}
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
@@ -156,4 +157,28 @@ func saveINISecure(cfg *ini.File, path string) error {
 		return err
 	}
 	return writeFileAtomicSecure(path, buf.Bytes())
+}
+
+// maxSymlinks bounds ResolveSymlinks, like the kernel's ELOOP limit.
+const maxSymlinks = 40
+
+// ResolveSymlinks returns the file a write to path should replace: the final
+// target of a symlink chain, also when that target does not exist yet (a
+// dotfiles link before its first write), so the link is kept. A loop is an error.
+func ResolveSymlinks(path string) (string, error) {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		return target, nil
+	}
+	p := path
+	for range maxSymlinks {
+		link, err := os.Readlink(p)
+		if err != nil {
+			return p, nil //nolint:nilerr // not a link (or missing): p is the file to write
+		}
+		if !filepath.IsAbs(link) {
+			link = filepath.Join(filepath.Dir(p), link)
+		}
+		p = link
+	}
+	return path, fmt.Errorf("too many levels of symbolic links at %s", path)
 }

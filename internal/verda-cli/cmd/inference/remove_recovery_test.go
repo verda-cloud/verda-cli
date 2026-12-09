@@ -120,6 +120,58 @@ func TestSetupRetriesFailedRotationKeyDeletion(t *testing.T) {
 	}
 }
 
+// A symlink whose target does not exist yet (a fresh dotfiles checkout) is
+// kept: setup creates the target instead of replacing the link.
+func TestSetupWritesThroughDanglingSymlink(t *testing.T) {
+	t.Parallel()
+	skipWithoutUnixPerms(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	link := h.path(".config/opencode/opencode.json")
+	target := h.path("dotfiles/opencode.json")
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../dotfiles/opencode.json", link); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "kimi-k2"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the symlink was replaced (err %v)", err)
+	}
+	if !strings.Contains(readFile(t, target), `"verda"`) {
+		t.Errorf("target not written:\n%s", readFile(t, target))
+	}
+	if _, _, err := runInference(t, api, h, runOpts{}, "remove", "opencode", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	assertMissing(t, target)
+	if _, err := os.Lstat(link); err != nil {
+		t.Errorf("remove deleted the link: %v", err)
+	}
+}
+
+// A symlink loop is refused rather than replaced.
+func TestSetupRefusesSymlinkLoop(t *testing.T) {
+	t.Parallel()
+	skipWithoutUnixPerms(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	link := h.path(".config/opencode/opencode.json")
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("opencode.json", link); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "kimi-k2"); err == nil {
+		t.Fatal("expected setup to refuse a symlink loop")
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the symlink was replaced (err %v)", err)
+	}
+}
+
 // Rolling back the deletion of a symlinked file recreates the link, not only
 // the target's content.
 func TestRemoveRollbackRecreatesSymlink(t *testing.T) {
