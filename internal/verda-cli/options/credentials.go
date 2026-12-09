@@ -28,6 +28,11 @@ type SharedCredentials struct {
 	ClientID     string
 	ClientSecret string
 	BearerToken  string
+	// InferenceBaseURL (verda_inference_base_url) points `verda inference setup` at a non-production endpoint.
+	InferenceBaseURL string
+	// InferenceAPIKey (verda_inference_api_key) authenticates calls to the inference API; its id is kept to detect deletion.
+	InferenceAPIKey   string
+	InferenceAPIKeyID string
 }
 
 // DefaultCredentialsFilePath returns the default shared credentials path.
@@ -89,6 +94,10 @@ func loadSharedCredentials(path, profile string) (*SharedCredentials, error) {
 		BaseURL:      strings.TrimSpace(section.Key("verda_base_url").String()),
 		ClientID:     strings.TrimSpace(section.Key("verda_client_id").String()),
 		ClientSecret: strings.TrimSpace(section.Key("verda_client_secret").String()),
+
+		InferenceBaseURL:  strings.TrimSpace(section.Key("verda_inference_base_url").String()),
+		InferenceAPIKey:   strings.TrimSpace(section.Key("verda_inference_api_key").String()),
+		InferenceAPIKeyID: strings.TrimSpace(section.Key("verda_inference_api_key_id").String()),
 	}
 
 	switch {
@@ -118,4 +127,28 @@ func profileNotFoundError(cfg *ini.File, profile, path string) error {
 		msg += "\n  no profiles found — run 'verda auth login' to set up credentials"
 	}
 	return fmt.Errorf("%s", msg)
+}
+
+// WriteInferenceKeyToProfile stores the inference API key in [profile],
+// keeping every other key and section. The file is replaced atomically and is
+// 0600 on Unix, so a failed write never truncates the other profiles.
+func WriteInferenceKeyToProfile(path, profile, key, keyID string) error {
+	cfg := ini.Empty()
+	if _, err := os.Stat(path); err == nil {
+		if cfg, err = ini.Load(path); err != nil {
+			return err
+		}
+	}
+	section, err := cfg.GetSection(profile)
+	if err != nil {
+		if section, err = cfg.NewSection(profile); err != nil {
+			return err
+		}
+	}
+	section.Key("verda_inference_api_key").SetValue(key)
+	section.Key("verda_inference_api_key_id").SetValue(keyID)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return saveINISecure(cfg, path)
 }
