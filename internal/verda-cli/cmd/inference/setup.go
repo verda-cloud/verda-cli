@@ -216,6 +216,9 @@ func (r *setupRun) run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := r.env.checkPaths(r.managedPaths(rc)...); err != nil {
+		return err
+	}
 	if r.opts.DryRun {
 		return r.output(r.result(true, shell))
 	}
@@ -225,6 +228,20 @@ func (r *setupRun) run(args []string) error {
 		}
 	}
 	return r.apply(shell, rc)
+}
+
+// managedPaths: every file apply may write; backups sit beside them.
+func (r *setupRun) managedPaths(rc *fileChange) []string {
+	paths := []string{r.env.statePath(), r.credentialsFile()}
+	if rc != nil {
+		paths = append(paths, rc.Path)
+	}
+	for _, p := range r.plans {
+		for i := range p.changes {
+			paths = append(paths, p.changes[i].Path)
+		}
+	}
+	return paths
 }
 
 // resolveInputs validates flags and picks agents; ok=false is a clean cancel.
@@ -717,7 +734,9 @@ func (r *setupRun) applyAgent(ctx context.Context, p *agentPlan) error {
 	}
 	p.changes = changes
 	if p.oldKeyID != "" && p.oldKeyID != keyID {
-		r.deleteKey(ctx, p.oldKeyID)
+		if err := r.deleteKey(ctx, p.oldKeyID); err != nil {
+			r.warn(err.Error())
+		}
 	}
 	return nil
 }
@@ -740,17 +759,23 @@ func (r *setupRun) abortAgent(ctx context.Context, p *agentPlan, created *verda.
 		return err
 	}
 	if created != nil {
-		r.deleteKey(ctx, created.ID)
+		if err := r.deleteKey(ctx, created.ID); err != nil {
+			return errors.Join(cause, err)
+		}
 	}
 	return cause
 }
 
-// deleteKey is best effort: a failed deletion is recorded as pending, retried
-// by the next run, and reported as a warning.
-func (r *setupRun) deleteKey(ctx context.Context, id string) {
-	if ok, warn := deleteAgentKey(ctx, r.f, r.io, id); !ok {
-		r.state.addPendingKeyDelete(r.profile, id)
-		_ = saveState(r.env.statePath(), r.state)
-		r.warn(warn)
+// deleteKey: a failed deletion is recorded as pending for the next run to
+// retry. The error names the key, and says so when it could not be recorded.
+func (r *setupRun) deleteKey(ctx context.Context, id string) error {
+	err := deleteAgentKey(ctx, r.f, r.io, id)
+	if err == nil {
+		return nil
 	}
+	r.state.addPendingKeyDelete(r.profile, id)
+	if saveErr := saveState(r.env.statePath(), r.state); saveErr != nil {
+		return fmt.Errorf("could not delete API key %s (%w) or record it for a retry (%w); delete it with `verda auth keys delete %s`", id, err, saveErr, id)
+	}
+	return errors.New(keyNotDeleted(id, err))
 }

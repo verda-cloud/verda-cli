@@ -65,6 +65,66 @@ func (e *hostEnv) checkDirOwner(root string, euid int) error {
 	if err != nil {
 		return err
 	}
+	return e.checkDir(dir, st, euid, false)
+}
+
+// checkPaths checks every directory above each path setup or remove writes,
+// deletes or restores, and above the file a symlink there points to: each
+// must be owned by euid or root and not world-writable, except a sticky one
+// (like /tmp) above the nearest existing directory. Races with a concurrent
+// owner of these directories are out of scope.
+func (e *hostEnv) checkPaths(paths ...string) error {
+	if e.Euid == nil || e.FileOwner == nil {
+		return nil
+	}
+	euid := e.Euid()
+	if euid < 0 {
+		return nil
+	}
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		for _, f := range []string{p, resolveWritePath(p)} {
+			if err := e.checkTraversal(filepath.Dir(f), euid); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkTraversal walks dir's nearest existing directory up to /, both as
+// written and with symlinks resolved.
+func (e *hostEnv) checkTraversal(dir string, euid int) error {
+	dir, _, err := nearestExisting(dir)
+	if err != nil {
+		return err
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	for _, d := range []string{dir, resolved} {
+		for nearest := true; ; nearest = false {
+			st, err := os.Stat(d)
+			if err != nil {
+				return err
+			}
+			if err := e.checkDir(d, st, euid, !nearest); err != nil {
+				return err
+			}
+			parent := filepath.Dir(d)
+			if parent == d {
+				break
+			}
+			d = parent
+		}
+	}
+	return nil
+}
+
+func (e *hostEnv) checkDir(dir string, st fs.FileInfo, euid int, allowSticky bool) error {
 	uid, ok := e.FileOwner(dir, st)
 	if !ok {
 		return nil
@@ -73,7 +133,7 @@ func (e *hostEnv) checkDirOwner(root string, euid int) error {
 	switch {
 	case uid != euid && uid != 0:
 		msg = fmt.Sprintf("%s is owned by uid %d, but verda runs as uid %d; run verda as the user who owns it, without sudo", dir, uid, euid)
-	case st.Mode().Perm()&0o002 != 0:
+	case st.Mode().Perm()&0o002 != 0 && (!allowSticky || st.Mode()&fs.ModeSticky == 0):
 		msg = fmt.Sprintf("%s is writable by every user; remove that access (chmod o-w %s) or use another directory", dir, dir)
 	default:
 		return nil

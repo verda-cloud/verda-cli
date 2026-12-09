@@ -163,3 +163,24 @@ func assertExists(t *testing.T, path string) {
 		t.Errorf("%s: %v", path, err)
 	}
 }
+
+// When setup aborts, cannot delete the key it created and cannot record it
+// either (the state save failed in the first place), the error names the key.
+func TestSetupAbortNamesKeyItCouldNotDeleteOrRecord(t *testing.T) {
+	t.Parallel()
+	skipWithoutUnixPerms(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "kimi-k2"); err != nil {
+		t.Fatal(err)
+	}
+	api.setFailDelete(true)
+	restore := readOnlyDir(t, h.env.VerdaDir)
+	_, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "kimi-k2", "--rotate")
+	restore()
+	if err == nil || !strings.Contains(err.Error(), "verda auth keys delete key-2") {
+		t.Fatalf("err = %v, want it to name key-2", err)
+	}
+	if strings.Contains(readFile(t, h.env.statePath()), "key-2") {
+		t.Error("the state file was expected to stay unwritable")
+	}
+}

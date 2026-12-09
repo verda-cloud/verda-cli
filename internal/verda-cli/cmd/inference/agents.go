@@ -116,9 +116,10 @@ type agentDef struct {
 	// ready reports why the agent cannot be set up on this machine yet; nil = ready.
 	ready func(env *hostEnv) error
 	// detect finds an install without Binary on PATH (e.g. a desktop app); it returns a note or "".
-	detect     func(env *hostEnv) string
-	write      func(c *agentContext) ([]fileChange, error)
-	clean      func(c *agentContext) ([]fileChange, error)
+	detect func(env *hostEnv) string
+	write  func(c *agentContext) ([]fileChange, error)
+	// unpatch strips our entries from the agent's patched config at path; nil when setup patches none.
+	unpatch    func(c *agentContext, path string) ([]fileChange, error)
 	inlineKey  func(c *agentContext) (string, error)
 	startHints func(c *agentContext) []string
 	alias      func(c *agentContext) (string, error)
@@ -127,23 +128,23 @@ type agentDef struct {
 var agentDefs = []*agentDef{
 	{
 		Name: agentClaudeCode, Display: "Claude Code", Binary: "claude", Aliases: []string{"claude"},
-		write: writeClaudeCode, clean: cleanClaudeCode, inlineKey: claudeCodeKey, startHints: claudeCodeHints,
+		write: writeClaudeCode, inlineKey: claudeCodeKey, startHints: claudeCodeHints,
 	},
 	{
 		Name: agentOpenCode, Display: "OpenCode", Binary: "opencode", KeyInFile: true,
-		write: writeOpenCode, clean: cleanOpenCode, startHints: openCodeHints,
+		write: writeOpenCode, unpatch: cleanOpenCode, startHints: openCodeHints,
 	},
 	{
 		Name: agentPi, Display: "pi", Binary: "pi", KeyInFile: true,
-		write: writePi, clean: cleanPi, startHints: piHints,
+		write: writePi, unpatch: cleanPi, startHints: piHints,
 	},
 	{
 		Name: agentKimi, Display: "Kimi Code", Binary: "kimi",
-		ready: kimiReady, detect: kimiDesktopDetect, write: writeKimi, clean: cleanKimi, inlineKey: kimiKey, startHints: kimiHints,
+		ready: kimiReady, detect: kimiDesktopDetect, write: writeKimi, unpatch: cleanKimi, inlineKey: kimiKey, startHints: kimiHints,
 	},
 	{
 		Name: agentCodex, Display: "Codex", Binary: "codex", Experimental: true, KeyInFile: true,
-		write: writeCodex, clean: cleanCodex, startHints: codexHints, alias: codexAlias,
+		write: writeCodex, unpatch: cleanCodex, startHints: codexHints, alias: codexAlias,
 	},
 }
 
@@ -206,17 +207,31 @@ func (d *agentDef) changes(c *agentContext) ([]fileChange, error) {
 	return append(out, rest...), nil
 }
 
+// cleanChanges undoes setup from its record (c.prev) alone: the recorded
+// paths, wherever the environment points now, and no file setup did not
+// write, so a verda entry the user wrote is never stripped as ours.
 func (d *agentDef) cleanChanges(c *agentContext) ([]fileChange, error) {
-	out, err := d.clean(c)
-	if err != nil {
-		return nil, err
+	if c.prev == nil {
+		return nil, nil
 	}
-	if d.KeyInFile {
-		kc, err := deleteOwnedChange(c, c.env.keyFile(d.Name))
-		if err != nil {
-			return nil, err
+	out := make([]fileChange, 0, len(c.prev.Files))
+	for _, fr := range c.prev.Files {
+		switch {
+		case fr.Kind == fileKindOwned:
+			ch, err := deleteOwnedChange(c, fr.Path)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, ch)
+		case fr.Kind == fileKindPatched && d.unpatch != nil:
+			chs, err := d.unpatch(c, fr.Path)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, chs...)
+		default:
+			return nil, fmt.Errorf("%s: unexpected %q file in the state file", fr.Path, fr.Kind)
 		}
-		out = append(out, kc)
 	}
 	return out, nil
 }

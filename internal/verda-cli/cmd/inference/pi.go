@@ -89,8 +89,7 @@ func writePi(c *agentContext) ([]fileChange, error) {
 	}}, nil
 }
 
-func cleanPi(c *agentContext) ([]fileChange, error) {
-	path := piModelsPath(c.env)
+func cleanPi(c *agentContext, path string) ([]fileChange, error) {
 	return cleanPatched(c, path, func(data []byte) ([]byte, error) {
 		doc, err := parseJSONC(path, data)
 		if err != nil {

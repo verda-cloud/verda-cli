@@ -78,16 +78,8 @@ func writeCodex(c *agentContext) ([]fileChange, error) {
 	}, nil
 }
 
-func cleanCodex(c *agentContext) ([]fileChange, error) {
-	out, err := cleanTOML(c, codexConfigPath(c.env), codexOwns)
-	if err != nil {
-		return nil, err
-	}
-	pc, err := deleteOwnedChange(c, codexProfilePath(c.env))
-	if err != nil {
-		return nil, err
-	}
-	return append(out, pc), nil
+func cleanCodex(c *agentContext, path string) ([]fileChange, error) {
+	return cleanTOML(c, path, codexOwns)
 }
 
 func codexHints(_ *agentContext) []string {

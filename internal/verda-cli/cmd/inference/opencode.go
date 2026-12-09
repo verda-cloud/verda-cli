@@ -164,8 +164,7 @@ func writeOpenCode(c *agentContext) ([]fileChange, error) {
 	}}, nil
 }
 
-func cleanOpenCode(c *agentContext) ([]fileChange, error) {
-	path := openCodeConfigPath(c.env)
+func cleanOpenCode(c *agentContext, path string) ([]fileChange, error) {
 	return cleanPatched(c, path, func(data []byte) ([]byte, error) {
 		doc, err := parseJSONC(path, data)
 		if err != nil {

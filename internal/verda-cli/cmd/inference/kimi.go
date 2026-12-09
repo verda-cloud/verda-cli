@@ -138,8 +138,8 @@ func writeKimi(c *agentContext) ([]fileChange, error) {
 	}}, nil
 }
 
-func cleanKimi(c *agentContext) ([]fileChange, error) {
-	return cleanTOML(c, kimiConfigPath(c.env), kimiOwns)
+func cleanKimi(c *agentContext, path string) ([]fileChange, error) {
+	return cleanTOML(c, path, kimiOwns)
 }
 
 func cleanTOML(c *agentContext, path string, owns func([]string) bool) ([]fileChange, error) {

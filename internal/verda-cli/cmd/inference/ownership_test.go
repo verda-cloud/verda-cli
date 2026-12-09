@@ -139,3 +139,86 @@ func TestSetupAcceptsRootOwnedHome(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func worldWritable(t *testing.T, dir string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, mode); err != nil { //nolint:gosec // the loose mode is the case under test
+		t.Fatal(err)
+	}
+}
+
+// A world-writable directory below a safe root is refused too: anyone could
+// plant a symlink there that setup's write would follow.
+func TestSetupRefusesWorldWritableAgentDir(t *testing.T) {
+	t.Parallel()
+	skipWithoutUID(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	dir := h.path(".config/opencode")
+	worldWritable(t, dir, 0o777)
+	_, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "qwen3-coder")
+	assertUnsafe(t, err, dir)
+	if len(api.created) != 0 {
+		t.Errorf("keys created: %v", api.created)
+	}
+}
+
+// The directory a symlinked config points into is checked as well.
+func TestSetupRefusesSymlinkIntoWorldWritableDir(t *testing.T) {
+	t.Parallel()
+	skipWithoutUID(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	shared := t.TempDir()
+	worldWritable(t, shared, 0o777)
+	writeFile(t, filepath.Join(shared, "opencode.json"), userOpenCode)
+	link := h.path(".config/opencode/opencode.json")
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(shared, "opencode.json"), link); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "qwen3-coder")
+	assertUnsafe(t, err, shared)
+}
+
+// remove checks the recorded paths before it deletes or restores anything.
+func TestRemoveRefusesWorldWritableRecordedDir(t *testing.T) {
+	t.Parallel()
+	skipWithoutUID(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "qwen3-coder"); err != nil {
+		t.Fatal(err)
+	}
+	dir := h.path(".config/opencode")
+	config := filepath.Join(dir, "opencode.json")
+	before := readFile(t, config)
+	worldWritable(t, dir, 0o777)
+	_, _, err := runInference(t, api, h, runOpts{}, "remove", "opencode", "--yes")
+	assertUnsafe(t, err, dir)
+	if got := readFile(t, config); got != before {
+		t.Error("remove changed the config")
+	}
+	if len(api.deleted) != 0 {
+		t.Errorf("deleted keys: %v", api.deleted)
+	}
+}
+
+// A sticky world-writable directory (like /tmp) higher up is fine: others
+// cannot replace the directory of ours inside it.
+func TestSetupAcceptsStickyAncestor(t *testing.T) {
+	t.Parallel()
+	skipWithoutUID(t)
+	api, h := newFakeAPI(), newTestHost(t)
+	shared := t.TempDir()
+	worldWritable(t, shared, 0o777|os.ModeSticky)
+	if err := os.Mkdir(filepath.Join(shared, "config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.vars["XDG_CONFIG_HOME"] = filepath.Join(shared, "config")
+	if _, _, err := runInference(t, api, h, runOpts{}, "setup", "opencode", "--model", "qwen3-coder"); err != nil {
+		t.Fatal(err)
+	}
+}

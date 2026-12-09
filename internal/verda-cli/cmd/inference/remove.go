@@ -106,9 +106,17 @@ func runRemove(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	if err != nil {
 		return err
 	}
+	if err := env.checkPaths(removePaths(env, plans, rc)...); err != nil {
+		return err
+	}
 	res := &removeResult{DryRun: opts.DryRun, Profile: profile, Shell: shell, Warnings: planWarnings}
 	if opts.DryRun {
 		res.Agents = removeResults(plans)
+		return writeRemoveResult(f, ioStreams, env, res)
+	}
+	if len(plans) == 0 {
+		res.Agents = []removeAgentResult{}
+		res.Warnings = append(res.Warnings, deletePendingKeys(cmd.Context(), f, ioStreams, env, state, profile)...)
 		return writeRemoveResult(f, ioStreams, env, res)
 	}
 	if !opts.Yes {
@@ -185,30 +193,31 @@ func planRemove(env *hostEnv, state *agentsState, profile string, defs []*agentD
 				"%s was set up for profile %q; run `verda --auth.profile %s inference remove %s`", d.Name, owner, owner, d.Name))
 		}
 		rec := state.agent(profile, d.Name)
+		if rec == nil {
+			warn(fmt.Sprintf("%s is not set up for profile %q; nothing to remove", d.Name, profile))
+			continue
+		}
 		changes, err := d.cleanChanges(&agentContext{env: env, prev: rec, warn: warn})
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", d.Name, err)
 		}
-		plans = append(plans, &removePlan{def: d, rec: rec, changes: append(changes, strayOwnedFiles(rec, changes)...)})
+		plans = append(plans, &removePlan{def: d, rec: rec, changes: changes})
 	}
 	return plans, warnings, nil
 }
 
-// strayOwnedFiles: files setup created at paths the current env no longer
-// points to (e.g. CODEX_HOME changed since setup).
-func strayOwnedFiles(rec *agentRecord, changes []fileChange) []fileChange {
-	if rec == nil {
-		return nil
+// removePaths: every file apply may delete, restore or write.
+func removePaths(env *hostEnv, plans []*removePlan, rc *fileChange) []string {
+	paths := []string{env.statePath()}
+	if rc != nil {
+		paths = append(paths, rc.Path)
 	}
-	out := make([]fileChange, 0, len(rec.Files))
-	for _, fr := range rec.Files {
-		if fr.Kind != fileKindOwned || slices.ContainsFunc(changes, func(c fileChange) bool { return c.Path == fr.Path }) {
-			continue
+	for _, p := range plans {
+		for i := range p.changes {
+			paths = append(paths, p.changes[i].Path, p.changes[i].RestoreFrom)
 		}
-		_, exists, _ := readFileIfExists(fr.Path)
-		out = append(out, fileChange{Path: fr.Path, Kind: fileKindOwned, Exists: exists, Delete: true, RestoreFrom: fr.Backup})
 	}
-	return out
+	return paths
 }
 
 func remainingAliases(env *hostEnv, state *agentsState, removed []*agentDef) []string {
@@ -230,7 +239,7 @@ func confirmRemove(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOS
 	keys := make([]string, 0, len(plans))
 	for _, p := range plans {
 		names = append(names, p.def.Display)
-		if p.rec != nil && p.rec.KeyID != "" {
+		if p.rec.KeyID != "" {
 			keys = append(keys, fmt.Sprintf("%q", p.rec.KeyLabel))
 		}
 	}
@@ -255,30 +264,24 @@ func applyRemove(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStr
 		if err != nil {
 			return deleted, warnings, fmt.Errorf("%s: %w", p.def.Name, errors.Join(err, undo.rollback()))
 		}
-		keyID := ""
-		if p.rec != nil {
-			keyID = p.rec.KeyID
-		}
+		keyID := p.rec.KeyID
 		state.removeAgent(profile, p.def.Name)
 		if keyID != "" {
 			state.addPendingKeyDelete(profile, keyID)
 		}
 		if err := saveState(env.statePath(), state); err != nil {
-			if p.rec != nil {
-				state.setAgent(profile, p.def.Name, p.rec)
-			}
+			state.setAgent(profile, p.def.Name, p.rec)
 			state.dropPendingKeyDelete(profile, keyID)
 			return deleted, warnings, fmt.Errorf("%s: %w", p.def.Name, errors.Join(err, undo.rollback()))
 		}
 		if keyID == "" {
 			continue
 		}
-		ok, warn := deleteAgentKey(ctx, f, ioStreams, keyID)
-		deleted[p.def.Name] = ok
-		if !ok {
-			warnings = append(warnings, warn)
+		if err := deleteAgentKey(ctx, f, ioStreams, keyID); err != nil {
+			warnings = append(warnings, keyNotDeleted(keyID, err))
 			continue
 		}
+		deleted[p.def.Name] = true
 		state.dropPendingKeyDelete(profile, keyID)
 		// Best effort: a stale pending id is dropped by the next run, where the API answers not found.
 		_ = saveState(env.statePath(), state)
@@ -293,10 +296,10 @@ func deletePendingKeys(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil
 		return nil
 	}
 	for _, id := range ids {
-		if ok, warn := deleteAgentKey(ctx, f, ioStreams, id); ok {
-			state.dropPendingKeyDelete(profile, id)
+		if err := deleteAgentKey(ctx, f, ioStreams, id); err != nil {
+			warnings = append(warnings, keyNotDeleted(id, err))
 		} else {
-			warnings = append(warnings, warn)
+			state.dropPendingKeyDelete(profile, id)
 		}
 	}
 	if len(warnings) < len(ids) {
@@ -306,7 +309,7 @@ func deletePendingKeys(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil
 }
 
 // deleteAgentKey: a key the API no longer has counts as deleted.
-func deleteAgentKey(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, id string) (deleted bool, warning string) {
+func deleteAgentKey(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, id string) error {
 	client, err := f.VerdaClient()
 	if err == nil {
 		cmdutil.DebugJSON(ioStreams.ErrOut, f.Debug(), "Delete API key:", map[string]string{"id": id})
@@ -315,18 +318,20 @@ func deleteAgentKey(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IO
 		})
 	}
 	if err == nil || isNotFound(err) {
-		return true, ""
+		return nil
 	}
-	return false, fmt.Sprintf("could not delete API key %s: %v; the next `verda inference setup` or `remove` retries it, or delete it with `verda auth keys delete %s`", id, err, id)
+	return err
+}
+
+// keyNotDeleted: the id is recorded as pending, so the next run retries it.
+func keyNotDeleted(id string, err error) string {
+	return fmt.Sprintf("could not delete API key %s: %v; the next `verda inference setup` or `remove` retries it, or delete it with `verda auth keys delete %s`", id, err, id)
 }
 
 func removeResults(plans []*removePlan) []removeAgentResult {
 	out := make([]removeAgentResult, 0, len(plans))
 	for _, p := range plans {
-		ar := removeAgentResult{Agent: p.def.Name, Files: []fileResult{}}
-		if p.rec != nil {
-			ar.KeyID, ar.KeyLabel = p.rec.KeyID, p.rec.KeyLabel
-		}
+		ar := removeAgentResult{Agent: p.def.Name, KeyID: p.rec.KeyID, KeyLabel: p.rec.KeyLabel, Files: []fileResult{}}
 		for i := range p.changes {
 			c := &p.changes[i]
 			ar.Files = append(ar.Files, fileResult{Path: c.Path, Action: c.action(), Backup: c.RestoreFrom})

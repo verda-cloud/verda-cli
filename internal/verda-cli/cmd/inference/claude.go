@@ -105,18 +105,6 @@ func claudeWrapperScript(env *hostEnv) (string, error) {
 	}, "\n"), nil
 }
 
-func cleanClaudeCode(c *agentContext) ([]fileChange, error) {
-	out := make([]fileChange, 0, 2)
-	for _, path := range []string{claudeCodeSettingsPath(c.env), claudeWrapperPath(c.env)} {
-		ch, err := deleteOwnedChange(c, path)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ch)
-	}
-	return out, nil
-}
-
 func claudeCodeKey(c *agentContext) (string, error) {
 	data, exists, err := readFileIfExists(claudeCodeSettingsPath(c.env))
 	if err != nil || !exists {

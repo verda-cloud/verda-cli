@@ -16,6 +16,7 @@ package inference
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"unicode/utf8"
 
@@ -85,8 +86,7 @@ func (r *setupRun) applyCLIKey(ctx context.Context) error {
 		return fmt.Errorf("creating the verda CLI inference key: %w", err)
 	}
 	if err := clioptions.WriteInferenceKeyToProfile(k.File, r.profile, created.Key, created.ID); err != nil {
-		r.deleteKey(ctx, created.ID)
-		return fmt.Errorf("storing the verda CLI inference key: %w", err)
+		return errors.Join(fmt.Errorf("storing the verda CLI inference key: %w", err), r.deleteKey(ctx, created.ID))
 	}
 	k.KeyID, k.Label = created.ID, created.Label
 	return nil
