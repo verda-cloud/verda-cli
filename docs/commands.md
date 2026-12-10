@@ -2,7 +2,7 @@
 
 # Command Reference
 
-> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.12.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Every Verda CLI command, grouped as in `verda --help`. Each entry links to its reference page with
 usage, flags and examples. The pages are generated from the CLI's own help text.
@@ -15,6 +15,10 @@ See also: [Authentication](guides/authentication.md) · [Scripting and agent mod
 | Command | Description |
 |---------|-------------|
 | [`verda auth`](reference/auth.md) | Manage shared credentials and profiles |
+| [`verda auth keys`](reference/auth.md#verda-auth-keys) | List and manage inference API keys |
+| [`verda auth keys create`](reference/auth.md#verda-auth-keys-create) | Create an inference API key |
+| [`verda auth keys delete`](reference/auth.md#verda-auth-keys-delete) | Delete an inference API key |
+| [`verda auth keys list`](reference/auth.md#verda-auth-keys-list) | List inference API keys |
 | [`verda auth login`](reference/auth.md#verda-auth-login) | Save API credentials for a profile |
 | [`verda auth show`](reference/auth.md#verda-auth-show) | Show the resolved auth profile |
 | [`verda auth use`](reference/auth.md#verda-auth-use) | Switch the active auth profile |
@@ -101,6 +105,24 @@ See also: [Authentication](guides/authentication.md) · [Scripting and agent mod
 | [`verda mk8s node-pool describe`](reference/mk8s.md#verda-mk8s-node-pool-describe) | Show a node pool |
 | [`verda mk8s node-pool list`](reference/mk8s.md#verda-mk8s-node-pool-list) | List the node pools of a cluster |
 | [`verda mk8s node-pool scale`](reference/mk8s.md#verda-mk8s-node-pool-scale) | Change the number of workers of a node pool |
+
+## Inference Commands
+
+| Command | Description |
+|---------|-------------|
+| [`verda inference`](reference/inference.md) | Verda Inference: models, subscriptions, usage, and coding-agent setup |
+| [`verda inference limits`](reference/inference.md#verda-inference-limits) | Show the project's quota tier and rate limits |
+| [`verda inference models`](reference/inference.md#verda-inference-models) | List inference models |
+| [`verda inference models get`](reference/inference.md#verda-inference-models-get) | Show an inference model and the project's rate limits for it |
+| [`verda inference models list`](reference/inference.md#verda-inference-models-list) | List inference models |
+| [`verda inference remove`](reference/inference.md#verda-inference-remove) | Disconnect coding agents from Verda and delete their API keys |
+| [`verda inference setup`](reference/inference.md#verda-inference-setup) | Connect local coding agents (Claude Code, OpenCode, pi, Kimi Code) to Verda models |
+| [`verda inference subscriptions`](reference/inference.md#verda-inference-subscriptions) | List and manage the project's model subscriptions |
+| [`verda inference subscriptions disable`](reference/inference.md#verda-inference-subscriptions-disable) | Cancel the project's subscription to a model |
+| [`verda inference subscriptions enable`](reference/inference.md#verda-inference-subscriptions-enable) | Subscribe the project to a model |
+| [`verda inference subscriptions list`](reference/inference.md#verda-inference-subscriptions-list) | List the project's model subscriptions |
+| [`verda inference subscriptions status`](reference/inference.md#verda-inference-subscriptions-status) | Show whether inference is active or suspended for the project |
+| [`verda inference usage`](reference/inference.md#verda-inference-usage) | Show the project's token usage per day and model |
 
 ## Resource Commands
 

@@ -2,7 +2,7 @@
 
 # verda auth
 
-> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.12.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage shared credentials and profiles
 
@@ -63,9 +63,102 @@ VERDA_SHARED_CREDENTIALS_FILE (object-storage), then
 
 Subcommands:
 
+- [`verda auth keys`](#verda-auth-keys): List and manage inference API keys
+- [`verda auth keys create`](#verda-auth-keys-create): Create an inference API key
+- [`verda auth keys delete`](#verda-auth-keys-delete): Delete an inference API key
+- [`verda auth keys list`](#verda-auth-keys-list): List inference API keys
 - [`verda auth login`](#verda-auth-login): Save API credentials for a profile
 - [`verda auth show`](#verda-auth-show): Show the resolved auth profile
 - [`verda auth use`](#verda-auth-use): Switch the active auth profile
+
+## verda auth keys
+
+List and manage inference API keys
+
+Inference API keys (dc_…) authenticate inference requests with
+"Authorization: Bearer &lt;key&gt;". Without a subcommand, lists the keys
+(masked).
+
+"verda inference setup" creates and deletes the keys of the coding
+agents it connects; this command manages keys by hand.
+
+Aliases: `key`, `api-keys`
+
+**Examples**
+
+```bash
+verda auth keys
+verda auth keys create --label my-app
+verda auth keys delete <id> --yes
+```
+
+## verda auth keys create
+
+Create an inference API key
+
+Create an inference API key. The key is printed once and cannot be
+retrieved again; store it right away. In JSON output the plaintext is
+in the "key" field.
+
+**Usage**
+
+```text
+verda auth keys create [flags]
+```
+
+**Flags**
+
+```text
+      --label string   Key label shown in listings (1-128 characters)
+```
+
+**Examples**
+
+```bash
+verda auth keys create --label my-app
+verda --agent auth keys create --label ci -o json
+```
+
+## verda auth keys delete
+
+Delete an inference API key
+
+Delete an inference API key; requests made with it are rejected
+afterwards. Without an id, pick the key interactively. Agent mode
+requires an id and --yes.
+
+**Usage**
+
+```text
+verda auth keys delete [<id>] [flags]
+```
+
+Aliases: `rm`
+
+**Flags**
+
+```text
+      --yes   Skip confirmation (required in agent mode)
+```
+
+**Examples**
+
+```bash
+verda auth keys delete
+verda auth keys delete <id> --yes
+```
+
+## verda auth keys list
+
+List inference API keys
+
+**Usage**
+
+```text
+verda auth keys list [flags]
+```
+
+Aliases: `ls`
 
 ## verda auth login
 

@@ -2,7 +2,7 @@
 
 # verda object-storage (beta)
 
-> Verda CLI **v1.11.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.12.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage S3 object storage
 
