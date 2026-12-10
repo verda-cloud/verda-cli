@@ -38,7 +38,7 @@ import (
 // The raw SNP fixtures contain OpenSSL-backed P-384 signatures over the ID block and its encoded ID key.
 func readSNPFixture(t *testing.T, field string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "snp_"+field+".bin"))
+	data, err := os.ReadFile(filepath.Join("testdata", "snp_"+field+".bin")) //nolint:gosec
 	if err != nil {
 		t.Fatal(err)
 	}
