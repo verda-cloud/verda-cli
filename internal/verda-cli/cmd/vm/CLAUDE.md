@@ -36,8 +36,8 @@
 - When `IsSpot=true` and contract is empty, `request()` auto-sets `Contract=contractSpot`
 
 ### Kind / Instance Type Matching
-- GPU types: any instance type NOT prefixed with `CPU.`
-- CPU types: instance type prefixed with `CPU.`
+- CPU types: instance type prefixed with `CPU.` or `CPU-<family>.` (e.g. `CPU-TURIN.4V.16G`); `cmdutil.IsCPUInstanceType` is the single rule
+- GPU types: everything else
 - `validateKind()` cross-checks `--kind` against `--instance-type`
 - `matchesKind()` used in wizard and template edit to filter instance type choices
 

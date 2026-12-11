@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 
+	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 	"github.com/verda-cloud/verda-cli/pkg/tui/wizard"
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 )
@@ -217,7 +218,7 @@ func instanceUnits(t *verda.InstanceTypeInfo) int {
 }
 
 func matchesKind(instanceType, kind string) bool {
-	isCPU := strings.HasPrefix(strings.ToUpper(instanceType), "CPU.")
+	isCPU := cmdutil.IsCPUInstanceType(instanceType)
 	switch strings.ToLower(kind) {
 	case "cpu":
 		return isCPU

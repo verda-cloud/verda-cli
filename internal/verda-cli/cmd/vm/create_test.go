@@ -542,3 +542,27 @@ func TestRunCreate_AgentMode_NoClient(t *testing.T) {
 		t.Errorf("expected ErrNoClient error, got: %v", err)
 	}
 }
+
+func TestValidateKind(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		kind, instanceType string
+		wantErr            bool
+	}{
+		{"cpu", "CPU.4V.16G", false},
+		{"cpu", "CPU-TURIN.4V.16G", false},
+		{"cpu", "1H100.80S.30V", true},
+		{"gpu", "1H100.80S.30V", false},
+		{"gpu", "CPU.4V.16G", true},
+		{"gpu", "CPU-TURIN.4V.16G", true},
+		{"", "CPU-TURIN.4V.16G", false},
+		{"tpu", "1H100.80S.30V", true},
+	}
+	for _, tt := range tests {
+		err := validateKind(tt.kind, tt.instanceType)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("validateKind(%q, %q) error = %v, wantErr %v", tt.kind, tt.instanceType, err, tt.wantErr)
+		}
+	}
+}
