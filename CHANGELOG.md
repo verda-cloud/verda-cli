@@ -1,6 +1,9 @@
 # Changelog
 
 
+## [Unreleased]
+- [`f0ececc`] [CC-1212]: accept CPU-<family> instance types as CPU
+
 ## [v1.12.0] - 2026-12-10
 - [`fd7f0af`] Redact sensitive values from debug logs
 - [`2324e6e`] Protect recursive object transfers from unsafe symlinks
