@@ -247,9 +247,19 @@ func perMillion(perToken string) string {
 	if !ok {
 		return perToken
 	}
-	s := r.Mul(r, big.NewRat(1_000_000, 1)).FloatString(12)
-	return strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
+	r.Mul(r, big.NewRat(1_000_000, 1))
+	scaled, ten := new(big.Rat).Set(r), big.NewRat(10, 1)
+	for digits := 0; digits <= maxPriceDigits; digits++ {
+		if scaled.IsInt() {
+			return r.FloatString(digits)
+		}
+		scaled.Mul(scaled, ten)
+	}
+	return perToken
 }
+
+// maxPriceDigits bounds perMillion for input with no finite decimal form (big.Rat also parses "1/3").
+const maxPriceDigits = 64
 
 func tokens(n *int64) string {
 	if n == nil || *n <= 0 {

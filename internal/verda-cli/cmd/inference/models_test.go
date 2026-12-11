@@ -86,6 +86,16 @@ func TestPriceSummary(t *testing.T) {
 			wantPrices: "input 0.09333333333, output 0",
 		},
 		{
+			name:       "precision past twelve decimals is not rounded",
+			pricing:    verda.InferenceModelPricing{Input: "0.0000000933333333333", Output: "0.000001"},
+			wantPrices: "input 0.0933333333333, output 1",
+		},
+		{
+			name:       "non-terminating value is shown as sent",
+			pricing:    verda.InferenceModelPricing{Input: "1/3"},
+			wantPrices: "input 1/3",
+		},
+		{
 			name:       "no prices",
 			wantPrices: "-",
 		},
