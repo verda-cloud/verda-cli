@@ -137,9 +137,8 @@ func RequireNoArguments(c *cobra.Command, args []string) {
 	}
 }
 
-// IsCPUInstanceType reports whether instanceType names a CPU-only machine.
-// Names are CPU.<size> or CPU-<family>.<size> (e.g. CPU-TURIN.4V.16G).
+// IsCPUInstanceType reports whether instanceType names a CPU-only machine
+// (CPU.4V.16G, CPU-TURIN.4V.16G). GPU types start with their GPU count.
 func IsCPUInstanceType(instanceType string) bool {
-	upper := strings.ToUpper(instanceType)
-	return strings.HasPrefix(upper, "CPU.") || strings.HasPrefix(upper, "CPU-")
+	return strings.HasPrefix(strings.ToUpper(instanceType), "CPU")
 }

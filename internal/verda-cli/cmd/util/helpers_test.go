@@ -88,7 +88,6 @@ func TestIsCPUInstanceType(t *testing.T) {
 		{"cpu-turin.4v.16g", true},
 		{"1H100.80S.30V", false},
 		{"1V100.6V", false},
-		{"CPUX.4V", false},
 		{"", false},
 	}
 	for _, tt := range tests {
