@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 
+	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 	"github.com/verda-cloud/verda-cli/pkg/tui"
 	"github.com/verda-cloud/verda-cli/pkg/tui/wizard"
 )
@@ -127,7 +128,7 @@ func compareInstanceTypes(a, b string) int {
 
 // instanceTypeRank is the GPU count: the leading number, 0 for CPU-only types.
 func instanceTypeRank(t string) int {
-	if strings.HasPrefix(strings.ToUpper(t), "CPU") {
+	if cmdutil.IsCPUInstanceType(t) {
 		return 0
 	}
 	return leadingInt(t)

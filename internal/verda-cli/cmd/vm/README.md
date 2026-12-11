@@ -180,7 +180,7 @@ Destructive actions (Shutdown, Force shutdown, Delete) show confirmation prompts
 - **Volume pricing**: Hourly = `ceil(monthlyPerGB * sizeGB / 730 * 10000) / 10000` (730 = hours in a month, matching the web frontend).
 - **Spot policies**: OS volumes and storage volumes support `keep_detached`, `move_to_trash`, or `delete_permanently` on spot discontinue. Spot policies are rejected when `--is-spot` is false.
 - **Contract normalization**: Accepts many variants (pay_as_go, pay-as-you-go, payg, etc.) and normalizes to API values. Long-term duration strings (1 month, 3 months, etc.) are rejected because the POST API does not accept them.
-- **Kind validation**: `--kind cpu` requires instance type starting with `CPU.`; `--kind gpu` rejects `CPU.`-prefixed types.
+- **Kind validation**: `--kind cpu` requires a CPU instance type (name starts with `CPU`, e.g. `CPU.4V.16G`, `CPU-TURIN.4V.16G`); `--kind gpu` rejects them. The rule lives in `cmdutil.IsCPUInstanceType`.
 - **Volume specs**: `--volume` flag uses `name:size:type[:location[:on-spot-discontinue]]` format.
 - **Status polling**: After create or action, polls every 5s (up to 5 min timeout) with animated spinner showing elapsed time. Terminal statuses: running, offline, error, discontinued, not_found, no_capacity.
 - **Parallel volume fetching**: `fetchInstanceVolumes` uses goroutines with bounded concurrency (max 5) instead of sequential N+1 queries.

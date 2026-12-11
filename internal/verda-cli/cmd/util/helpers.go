@@ -136,3 +136,9 @@ func RequireNoArguments(c *cobra.Command, args []string) {
 		CheckErr(UsageErrorf(c, "unknown command %q", strings.Join(args, " ")))
 	}
 }
+
+// IsCPUInstanceType reports whether instanceType names a CPU-only machine
+// (CPU.4V.16G, CPU-TURIN.4V.16G). GPU types start with their GPU count.
+func IsCPUInstanceType(instanceType string) bool {
+	return strings.HasPrefix(strings.ToUpper(instanceType), "CPU")
+}

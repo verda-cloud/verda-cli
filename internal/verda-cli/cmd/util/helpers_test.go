@@ -74,3 +74,25 @@ func TestPromptCancelClassification(t *testing.T) {
 		})
 	}
 }
+
+func TestIsCPUInstanceType(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		instanceType string
+		want         bool
+	}{
+		{"CPU.4V.16G", true},
+		{"cpu.4v.16g", true},
+		{"CPU-TURIN.4V.16G", true},
+		{"cpu-turin.4v.16g", true},
+		{"1H100.80S.30V", false},
+		{"1V100.6V", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		if got := IsCPUInstanceType(tt.instanceType); got != tt.want {
+			t.Errorf("IsCPUInstanceType(%q) = %v, want %v", tt.instanceType, got, tt.want)
+		}
+	}
+}
