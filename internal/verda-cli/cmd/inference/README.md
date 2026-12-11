@@ -13,7 +13,7 @@ Alias: `verda inf`. Everything is scoped to the project of the active credential
 | `verda inference subscriptions enable [<model>]` | Subscribe | `--tier` (default `standard`) |
 | `verda inference subscriptions disable [<model>]` | Unsubscribe | `--tier`, `--yes` |
 | `verda inference usage` | Tokens per day and model | `--from`, `--to`, `--key` |
-| `verda inference limits` | Project quota tier and rate limits | `--all-tiers` |
+| `verda inference limits` | Project rate limit tier and its limits | `--all-tiers` |
 | `verda inference setup [agent...]` | Connect local coding agents; interactive without arguments, prompt-free with them | `--model` (repeatable), `--dry-run`, `--rotate`, `--yes`, `--inference-url` |
 | `verda inference remove [agent...]` | Undo setup for agents, delete their keys | `--yes`, `--dry-run` |
 

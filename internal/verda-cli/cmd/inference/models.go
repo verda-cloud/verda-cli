@@ -19,9 +19,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/verda-cloud/verda-cli/pkg/tui"
@@ -155,8 +158,12 @@ func printModel(w io.Writer, m *verda.InferenceModelDetail) {
 	row("Max output:", tokens(m.MaxOutputLength))
 	row("Service tiers:", strings.Join(m.ServiceTiers, ", "))
 	row("New subscriptions:", strconv.FormatBool(m.AcceptNewSubscriptions))
-	row("Price per token:", "input "+cmdutil.TextColumn(m.Pricing.Input)+", output "+cmdutil.TextColumn(m.Pricing.Output))
-	row("Quota tier:", strconv.Itoa(m.QuotaTier))
+	prices, offers := priceSummary(&m.Pricing)
+	row("Price per 1M tokens:", prices)
+	if offers != "" {
+		row("Offer:", offers)
+	}
+	row("Rate limit tier:", strconv.Itoa(m.QuotaTier))
 	_ = tw.Flush()
 	if len(m.ServiceTierQuota) == 0 {
 		return
@@ -168,6 +175,80 @@ func printModel(w io.Writer, m *verda.InferenceModelDetail) {
 		_, _ = fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", q.ServiceTier, limit(q.Quota.RPM), limit(q.Quota.TPM), limit(q.Quota.MaxEnqueuedTokens))
 	}
 	_ = tw.Flush()
+}
+
+type meterPrice struct {
+	label string
+	price string
+	offer *verda.InferencePriceOffer
+}
+
+func meterPrices(p *verda.InferenceModelPricing) []meterPrice {
+	var o verda.InferencePriceOffers
+	if p.Offer != nil {
+		o = *p.Offer
+	}
+	meters := []meterPrice{{"input", p.Input, o.Input}, {"cache read", p.CacheRead, o.CacheRead}, {"output", p.Output, o.Output}}
+	return slices.DeleteFunc(meters, func(m meterPrice) bool { return m.price == "" })
+}
+
+// priceSummary: the API's prices already include any offer (they are what billing charges), so they are only scaled, never discounted again.
+func priceSummary(p *verda.InferenceModelPricing) (prices, offers string) {
+	meters := meterPrices(p)
+	if len(meters) == 0 {
+		return "-", ""
+	}
+	parts := make([]string, 0, len(meters))
+	var offered []meterPrice
+	for _, m := range meters {
+		parts = append(parts, m.label+" "+perMillion(m.price))
+		if m.offer != nil {
+			offered = append(offered, m)
+		}
+	}
+	return strings.Join(parts, ", "), offerNote(offered, len(meters))
+}
+
+// offerNote collapses to one note when every priced meter has the same offer.
+func offerNote(offered []meterPrice, priced int) string {
+	if len(offered) == 0 {
+		return ""
+	}
+	notes := make([]string, len(offered))
+	same := len(offered) == priced
+	for i, m := range offered {
+		notes[i] = discount(m.offer)
+		same = same && notes[i] == notes[0]
+	}
+	if same {
+		return notes[0]
+	}
+	for i, m := range offered {
+		notes[i] = m.label + " " + notes[i]
+	}
+	return strings.Join(notes, ", ")
+}
+
+func discount(o *verda.InferencePriceOffer) string {
+	s := "-" + strconv.FormatFloat(o.DiscountPercentage, 'f', -1, 64) + "%"
+	if o.ValidUntil == nil || *o.ValidUntil == "" {
+		return s
+	}
+	until := *o.ValidUntil
+	if t, err := time.Parse(time.RFC3339, until); err == nil {
+		until = t.UTC().Format(time.DateOnly)
+	}
+	return s + " until " + until
+}
+
+// perMillion scales a decimal per-token price exactly; floats would garble rates around 1e-9.
+func perMillion(perToken string) string {
+	r, ok := new(big.Rat).SetString(perToken)
+	if !ok {
+		return perToken
+	}
+	s := r.Mul(r, big.NewRat(1_000_000, 1)).FloatString(12)
+	return strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
 }
 
 func tokens(n *int64) string {

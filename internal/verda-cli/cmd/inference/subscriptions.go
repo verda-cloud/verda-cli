@@ -113,7 +113,7 @@ func runSubscriptionsList(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdut
 		return nil
 	}
 	tw := tabwriter.NewWriter(ioStreams.Out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "MODEL\tTIER\tQUOTA TIER\tRPM\tTPM\tSINCE")
+	_, _ = fmt.Fprintln(tw, "MODEL\tTIER\tRATE LIMIT TIER\tRPM\tTPM\tSINCE")
 	for i := range subs {
 		s := &subs[i]
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\n", s.ModelCode, s.ServiceTier, s.QuotaTier,

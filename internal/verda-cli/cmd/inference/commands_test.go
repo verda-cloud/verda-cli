@@ -58,8 +58,10 @@ func TestModelGet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "moonshotai/Kimi-K2") {
-		t.Errorf("table:\n%s", out)
+	for _, want := range []string{"moonshotai/Kimi-K2", "input 1.9, cache read 0.19, output 9.5", "cache read -5%"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in table:\n%s", want, out)
+		}
 	}
 	_, _, err = runInference(t, api, h, runOpts{agent: true, format: "json"}, "models", "get")
 	if errCode(err) != "MISSING_REQUIRED_FLAGS" {
@@ -169,7 +171,7 @@ func TestUsageAndLimits(t *testing.T) {
 		t.Errorf("usage table: %v\n%s", err, out)
 	}
 	out, _, err = runInference(t, api, h, runOpts{}, "limits")
-	if err != nil || !strings.Contains(out, "Project quota tier: 1") || !strings.Contains(out, "unlimited") {
+	if err != nil || !strings.Contains(out, "Project rate limit tier: 1") || !strings.Contains(out, "unlimited") {
 		t.Errorf("limits: %v\n%s", err, out)
 	}
 	out, _, err = runInference(t, api, h, runOpts{format: "json"}, "limits", "--all-tiers")
