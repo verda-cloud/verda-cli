@@ -229,3 +229,21 @@ func TestShow_NoFileNoEnvStaysNotConfigured(t *testing.T) {
 		t.Errorf("expected the not-found hint on stderr:\n%s", stderr)
 	}
 }
+
+func TestShow_SoleNamedProfileIsAutoDetected(t *testing.T) {
+	// No t.Parallel: t.Setenv.
+	t.Setenv("VERDA_PROFILE", "")
+	clearS3Env(t)
+	path := writeCredsFile(t, `[kompassi]
+verda_s3_access_key = REPLACE_ME_KEY
+verda_s3_secret_key = REPLACE_ME_SECRET
+verda_s3_endpoint = https://objects.example.com
+`)
+	stdout, stderr := runShow(t, path)
+
+	for _, want := range []string{"profile:           kompassi", "access_key_loaded: true"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout missing %q:\n%s\nstderr:\n%s", want, stdout, stderr)
+		}
+	}
+}

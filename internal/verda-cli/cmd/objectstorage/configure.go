@@ -40,10 +40,7 @@ type configureOptions struct {
 
 // NewCmdConfigure creates the s3 configure command.
 func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
-	opts := &configureOptions{
-		Profile: defaultProfileName,
-		Region:  defaultRegion,
-	}
+	opts := &configureOptions{Region: defaultRegion}
 
 	cmd := &cobra.Command{
 		Use:   "configure",
@@ -118,6 +115,9 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 			if err != nil {
 				return err
 			}
+			// Write where the read commands will look: a new [default] beside a
+			// sole named profile would also pull every API command off that profile.
+			opts.Profile = options.ResolveProfile(opts.Profile, path)
 
 			cfg := ini.Empty()
 			if _, err := os.Stat(path); err == nil {
@@ -158,7 +158,7 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 	}
 
 	flags := cmd.Flags()
-	flags.StringVar(&opts.Profile, "profile", opts.Profile, "Credentials profile name")
+	flags.StringVar(&opts.Profile, "profile", "", "Credentials profile name (default: active profile)")
 	flags.StringVar(&opts.CredentialsFile, "credentials-file", "", "Path to the shared credentials file")
 	flags.StringVar(&opts.AccessKey, "access-key", "", "S3 access key ID")
 	flags.StringVar(&opts.SecretKey, "secret-key", "", "S3 secret access key")

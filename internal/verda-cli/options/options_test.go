@@ -512,3 +512,45 @@ func TestActiveProfile(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveProfile(t *testing.T) {
+	// no t.Parallel — mutates global viper + env
+
+	const (
+		soleNamed    = "[kompassi]\nverda_s3_access_key = REPLACE_ME_KEY\n"
+		withDefault  = "[kompassi]\nverda_client_id = a\n\n[default]\nverda_client_id = b\n"
+		twoNoDefault = "[kompassi]\nverda_client_id = a\n\n[staging]\nverda_client_id = b\n"
+	)
+
+	for _, tc := range []struct {
+		name, file, flag, env, config, want string
+	}{
+		{name: "sole named profile is auto-detected", file: soleNamed, want: "kompassi"},
+		{name: "default wins when it exists", file: withDefault, want: "default"},
+		{name: "several profiles and no default falls back to default", file: twoNoDefault, want: "default"},
+		{name: "empty file falls back to default", file: "", want: "default"},
+		{name: "flag beats auto-detect", file: soleNamed, flag: "flagprof", want: "flagprof"},
+		{name: "VERDA_PROFILE beats auto-detect", file: soleNamed, env: "envprof", want: "envprof"},
+		{name: "auth use beats auto-detect", file: soleNamed, config: "cfgprof", want: "cfgprof"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("VERDA_PROFILE", tc.env)
+			viper.Set("auth.profile", tc.config)
+			defer viper.Set("auth.profile", "")
+
+			if got := ResolveProfile(tc.flag, writeCredentialsFile(t, tc.file)); got != tc.want {
+				t.Errorf("ResolveProfile = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("missing or unknown file falls back to default", func(t *testing.T) {
+		t.Setenv("VERDA_PROFILE", "")
+		viper.Set("auth.profile", "")
+		for _, path := range []string{"", filepath.Join(t.TempDir(), "absent")} {
+			if got := ResolveProfile("", path); got != "default" {
+				t.Errorf("ResolveProfile(%q) = %q, want default", path, got)
+			}
+		}
+	})
+}
