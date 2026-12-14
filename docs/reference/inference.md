@@ -2,7 +2,7 @@
 
 # verda inference
 
-> Verda CLI **v1.12.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.12.1** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Verda Inference: models, subscriptions, usage, and coding-agent setup
 

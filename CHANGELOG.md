@@ -1,7 +1,7 @@
 # Changelog
 
 
-## [Unreleased]
+## [v1.12.1] - 2026-12-14
 - [`f0ececc`] [CC-1212]: accept CPU-<family> instance types as CPU
 
 ## [v1.12.0] - 2026-12-10

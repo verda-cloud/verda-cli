@@ -2,7 +2,7 @@
 
 # Command Reference
 
-> Verda CLI **v1.12.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.12.1** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Every Verda CLI command, grouped as in `verda --help`. Each entry links to its reference page with
 usage, flags and examples. The pages are generated from the CLI's own help text.
