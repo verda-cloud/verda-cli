@@ -129,7 +129,7 @@ func newCmdLimits(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 	cmd := &cobra.Command{
 		Use:     "limits",
 		Aliases: []string{"rate-limits"},
-		Short:   "Show the project's quota tier and rate limits",
+		Short:   "Show the project's rate limit tier and its limits",
 		Example: cmdutil.Examples(`
 			verda inference limits
 			verda inf limits --all-tiers -o json
@@ -139,7 +139,7 @@ func newCmdLimits(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 			return runLimits(cmd, f, ioStreams, opts)
 		},
 	}
-	cmd.Flags().BoolVar(&opts.AllTiers, "all-tiers", false, "Show the rate limits of every quota tier")
+	cmd.Flags().BoolVar(&opts.AllTiers, "all-tiers", false, "Show the limits of every rate limit tier")
 	return cmd
 }
 
@@ -175,9 +175,9 @@ func runLimits(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		if i > 0 {
 			_, _ = fmt.Fprintln(ioStreams.Out)
 		}
-		label := "Project quota tier"
+		label := "Project rate limit tier"
 		if opts.AllTiers {
-			label = "Quota tier"
+			label = "Rate limit tier"
 		}
 		_, _ = fmt.Fprintf(ioStreams.Out, "  %s: %d\n\n", label, tiers[i].Tier)
 		if len(tiers[i].RateLimits) == 0 {

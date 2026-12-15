@@ -65,6 +65,10 @@ func newFakeAPI() *fakeAPI {
 				Code: "kimi-k2", EndpointModel: "moonshotai/Kimi-K2", Name: "Kimi K2", Category: "text",
 				Status: verda.InferenceModelStatusBeta, AcceptNewSubscriptions: true,
 				ServiceTiers: []string{"standard"}, ContextLength: new(int64(131072)),
+				Pricing: verda.InferenceModelPricing{
+					Input: "0.0000019", Output: "0.0000095", CacheRead: "0.00000019",
+					Offer: &verda.InferencePriceOffers{CacheRead: &verda.InferencePriceOffer{ListPrice: "0.0000002", DiscountPercentage: 5}},
+				},
 			},
 			{
 				Code: "flux", EndpointModel: "flux", Name: "Flux", Category: "image",
