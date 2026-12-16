@@ -21,6 +21,9 @@ import (
 	"strings"
 )
 
+// keyDelimiters stops url.Parse from treating "?" and "#" as query and fragment.
+var keyDelimiters = strings.NewReplacer("?", "%3F", "#", "%23")
+
 // URI represents a parsed s3://bucket/key URI.
 type URI struct {
 	Bucket string
@@ -49,7 +52,7 @@ func ParseS3URI(s string) (URI, error) {
 		return URI{}, fmt.Errorf("not an s3:// URI: %q", s)
 	}
 
-	u, err := url.Parse(s)
+	u, err := url.Parse(keyDelimiters.Replace(s))
 	if err != nil {
 		return URI{}, fmt.Errorf("invalid S3 URI %q: %w", s, err)
 	}
