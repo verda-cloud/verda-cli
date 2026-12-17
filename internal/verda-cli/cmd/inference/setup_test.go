@@ -509,6 +509,9 @@ func assertClaudeSettings(t *testing.T, path string) {
 	if !strings.HasPrefix(s.Env["ANTHROPIC_AUTH_TOKEN"], "dcs_") {
 		t.Error("claude settings miss the key")
 	}
+	if s.Permissions == nil || s.Permissions.DefaultMode != claudeManualMode {
+		t.Errorf("claude settings permissions = %+v, want defaultMode %q", s.Permissions, claudeManualMode)
+	}
 }
 
 func TestSetupClaudeCodeWarnsWhenWrapperDirNotOnPath(t *testing.T) {

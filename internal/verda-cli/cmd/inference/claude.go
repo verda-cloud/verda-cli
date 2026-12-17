@@ -44,7 +44,15 @@ func onPath(env *hostEnv, dir string) bool {
 }
 
 type claudeCodeSettings struct {
-	Env map[string]string `json:"env"`
+	Env         map[string]string      `json:"env"`
+	Permissions *claudeCodePermissions `json:"permissions,omitempty"`
+}
+
+// claudeManualMode: from 2027-02-16 auto mode needs Anthropic's server-side check, which no Verda model gives.
+const claudeManualMode = "default"
+
+type claudeCodePermissions struct {
+	DefaultMode string `json:"defaultMode"`
 }
 
 // writeClaudeCode: a --settings file of our own plus a claude-verda wrapper;
@@ -60,7 +68,7 @@ func writeClaudeCode(c *agentContext) ([]fileChange, error) {
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL":          model,
 		"CLAUDE_CODE_SUBAGENT_MODEL":             model,
 		"CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
-	}}
+	}, Permissions: &claudeCodePermissions{DefaultMode: claudeManualMode}}
 	// Claude Code does not know Verda model ids; without these it assumes a 1M window and warns on every start.
 	if m := c.primaryModel(); m.ContextLength != nil {
 		s.Env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = strconv.FormatInt(*m.ContextLength, 10)
