@@ -27,6 +27,7 @@
 ## Gotchas
 - `--base-url` is the global API flag; the inference endpoint flag is `--inference-url`. A query or fragment in it is refused: agents append `/v1` to the string.
 - Non-interactive `remove` needs `--yes` (or `--dry-run`); named `setup` needs neither.
+- Claude Code starts in Manual mode (`permissions.defaultMode: "default"` in `claude-code.json`; a `--settings` file outranks `~/.claude/settings.json`). Auto mode works today only because `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` turns off the server-side check and Claude Code reviews actions with the Verda model (`ANTHROPIC_DEFAULT_SONNET_MODEL`); from 2027-02-16 auto mode needs the server's check and a Claude model (verified with Claude Code 2.1.351).
 - Claude Code does not know Verda model ids: without `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (from `context_length`) it assumes a 1M window and warns on every start; `CLAUDE_CODE_MAX_OUTPUT_TOKENS` comes from `max_output_length`. Both are read from the `--settings` env block (verified with Claude Code 2.1.334).
 - pi runs `"apiKey": "!cat <path>"` through the user's shell per request; the path comes from `shellPath`, so it is `"$HOME/…"`-quoted.
 - Kimi Code (not the archived Kimi CLI with `~/.kimi`): config is `$KIMI_CODE_HOME/config.toml` else `~/.kimi-code/config.toml`; provider `type = "openai"` (Chat Completions). Setup never creates the Kimi Code home — doing so before its first launch skips the `~/.kimi` migration prompt — so a missing home skips kimi interactively and is `AGENT_NOT_READY` otherwise (`agentDef.ready`).
