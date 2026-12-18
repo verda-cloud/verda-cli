@@ -85,6 +85,8 @@ func (f *TestFactory) VerdaClient() (*verda.Client, error) {
 	return nil, ErrNoClient
 }
 
+func (f *TestFactory) InstanceCreateClient() (*verda.Client, error) { return f.VerdaClient() }
+
 func (f *TestFactory) Login(context.Context) (string, error) { return "", ErrNoClient }
 
 func (f *TestFactory) Token(context.Context) string { return "" }

@@ -53,7 +53,7 @@ func resolveCreateInputs(
 	changedLocation := cmd.Flags().Changed("location")
 	templateWithoutLocation := cmd.Flags().Changed("from") && !opts.locationSet && !changedLocation
 	if opts.InstanceType == "" || opts.Image == "" || opts.Hostname == "" || templateWithoutLocation {
-		if err := runWizard(cmd.Context(), f, ioStreams, opts); err != nil {
+		if err := runWizard(cmd.Context(), f, ioStreams, opts, client); err != nil {
 			return true, err
 		}
 	}
