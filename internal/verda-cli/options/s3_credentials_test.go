@@ -202,6 +202,24 @@ func TestResolveS3CredentialsMissingFileIncompleteEnv(t *testing.T) {
 	}
 }
 
+// The two keys alone are enough: endpoint and region have defaults, so a
+// missing file must not turn an env-only key pair into "not configured".
+func TestResolveS3CredentialsMissingFileKeysOnlyEnv(t *testing.T) {
+	t.Setenv("VERDA_S3_ACCESS_KEY", "REPLACE_ME_ENV_KEY")
+	t.Setenv("VERDA_S3_SECRET_KEY", "REPLACE_ME_ENV_SECRET")
+
+	creds, _, err := ResolveS3Credentials(filepath.Join(t.TempDir(), "absent"), "default")
+	if err != nil {
+		t.Fatalf("ResolveS3Credentials() error: %v", err)
+	}
+	if !creds.HasCredentials() {
+		t.Error("HasCredentials() = false for an env access key + secret")
+	}
+	if creds.Endpoint != "" {
+		t.Errorf("Endpoint = %q, want empty (the client applies the default)", creds.Endpoint)
+	}
+}
+
 func TestResolveS3CredentialsEmptyPathEnvOnly(t *testing.T) {
 	t.Setenv("VERDA_S3_ACCESS_KEY", "REPLACE_ME_ENV_KEY")
 	t.Setenv("VERDA_S3_SECRET_KEY", "REPLACE_ME_ENV_SECRET")
