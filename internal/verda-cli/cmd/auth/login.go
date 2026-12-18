@@ -16,10 +16,12 @@ package auth
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"strings"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 	"gopkg.in/ini.v1"
 
@@ -30,11 +32,12 @@ import (
 )
 
 type loginOptions struct {
-	Profile         string
-	CredentialsFile string
-	BaseURL         string
-	ClientID        string
-	ClientSecret    string
+	Profile           string
+	CredentialsFile   string
+	BaseURL           string
+	ClientID          string
+	ClientSecret      string
+	ClientSecretStdin bool
 }
 
 // NewCmdLogin creates the auth login command.
@@ -53,6 +56,10 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 			Default file: ~/.verda/credentials
 			Override with --credentials-file or VERDA_SHARED_CREDENTIALS_FILE.
 
+			For automation, use --client-id and --client-secret-stdin to keep
+			the secret out of the command line. Pipe a single nonempty line
+			or redirect a file. This mode never prompts.
+
 			Credentials are stored per profile:
 			  [default]
 			  verda_base_url      = https://api.verda.com/v1
@@ -62,6 +69,9 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 		Example: cmdutil.Examples(`
 			# Interactive wizard (prompts for all fields)
 			verda auth login
+
+			# Read the secret from a file
+			verda auth login --client-id your-client-id --client-secret-stdin < secret.txt
 
 			# Non-interactive with flags
 			verda auth login \
@@ -83,19 +93,8 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if strings.TrimSpace(opts.ClientID) == "" || strings.TrimSpace(opts.ClientSecret) == "" {
-				flow := buildLoginFlow(opts)
-				engine := wizard.NewEngine(f.Prompter(), f.Status(), wizard.WithOutput(ioStreams.ErrOut))
-				if err := engine.Run(cmd.Context(), flow); err != nil {
-					return err
-				}
-			}
-
-			if strings.TrimSpace(opts.ClientID) == "" {
-				return cmdutil.UsageErrorf(cmd, "--client-id is required")
-			}
-			if strings.TrimSpace(opts.ClientSecret) == "" {
-				return cmdutil.UsageErrorf(cmd, "--client-secret is required")
+			if err := resolveLoginInput(cmd, f, ioStreams, opts); err != nil {
+				return err
 			}
 
 			path, err := resolveCredentialsFile(opts.CredentialsFile)
@@ -134,6 +133,11 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 				_ = os.Chmod(path, 0o600)
 			}
 
+			if wrote, err := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), map[string]string{
+				"profile": opts.Profile, "credentials_file": path,
+			}); wrote {
+				return err
+			}
 			_, _ = fmt.Fprintf(ioStreams.Out, "Saved profile %q to %s\n", opts.Profile, path)
 			return nil
 		},
@@ -145,6 +149,72 @@ func NewCmdLogin(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command 
 	flags.StringVar(&opts.BaseURL, "base-url", opts.BaseURL, "Verda API base URL")
 	flags.StringVar(&opts.ClientID, "client-id", "", "Verda API client ID")
 	flags.StringVar(&opts.ClientSecret, "client-secret", "", "Verda API client secret")
+	flags.BoolVar(&opts.ClientSecretStdin, "client-secret-stdin", false, "Read the client secret from stdin instead of --client-secret")
 
 	return cmd
+}
+
+func resolveLoginInput(cmd *cobra.Command, f cmdutil.Factory, streams cmdutil.IOStreams, opts *loginOptions) error {
+	if opts.ClientSecretStdin && cmd.Flags().Changed("client-secret") {
+		return cmdutil.UsageErrorf(cmd, "--client-secret and --client-secret-stdin are mutually exclusive")
+	}
+
+	missingID := strings.TrimSpace(opts.ClientID) == ""
+	missingSecret := !opts.ClientSecretStdin && strings.TrimSpace(opts.ClientSecret) == ""
+	if !missingID && !missingSecret {
+		if opts.ClientSecretStdin {
+			secret, err := readLoginSecret(cmd, streams.In)
+			if err != nil {
+				return err
+			}
+			opts.ClientSecret = secret
+		}
+		return nil
+	}
+
+	if f.AgentMode() {
+		var missing []string
+		if missingID {
+			missing = append(missing, "--client-id")
+		}
+		if missingSecret {
+			return cmdutil.NewMissingOneOfFlagsError(missing, []string{"--client-secret", "--client-secret-stdin"})
+		}
+		return cmdutil.NewMissingFlagsError(missing)
+	}
+	if opts.ClientSecretStdin || f.OutputFormat() != options.OutputTable || !term.IsTerminal(os.Stdin.Fd()) ||
+		!cmdutil.IsStdoutTerminal() || !cmdutil.IsStderrTerminal() {
+		return cmdutil.UsageErrorf(cmd, "provide --client-id and either --client-secret or --client-secret-stdin")
+	}
+	engine := wizard.NewEngine(f.Prompter(), f.Status(), wizard.WithOutput(streams.ErrOut))
+	if err := engine.Run(cmd.Context(), buildLoginFlow(opts)); err != nil {
+		return err
+	}
+	if strings.TrimSpace(opts.ClientID) == "" {
+		return cmdutil.UsageErrorf(cmd, "--client-id is required")
+	}
+	if strings.TrimSpace(opts.ClientSecret) == "" {
+		return cmdutil.UsageErrorf(cmd, "--client-secret is required")
+	}
+	return nil
+}
+
+func readLoginSecret(cmd *cobra.Command, in io.Reader) (string, error) {
+	file, ok := in.(*os.File)
+	if in == nil || (ok && term.IsTerminal(file.Fd())) {
+		return "", cmdutil.UsageErrorf(cmd, "--client-secret-stdin requires a pipe or redirected file")
+	}
+	const limit = 64 * 1024
+	data, err := io.ReadAll(io.LimitReader(in, limit+1))
+	if err != nil {
+		return "", cmdutil.UsageErrorf(cmd, "could not read client secret from stdin")
+	}
+	if len(data) > limit {
+		return "", cmdutil.UsageErrorf(cmd, "client secret input exceeds 64 KiB")
+	}
+	secret := strings.TrimRight(string(data), "\r\n")
+	if strings.TrimSpace(secret) == "" || strings.ContainsAny(secret, "\r\n") {
+		return "", cmdutil.UsageErrorf(cmd, "expected a single nonempty client secret on stdin")
+	}
+	return secret, nil
 }

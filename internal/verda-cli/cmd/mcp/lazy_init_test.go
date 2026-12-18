@@ -16,12 +16,20 @@ package mcp
 
 import (
 	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
+
+	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
+	"github.com/verda-cloud/verda-cli/internal/verda-cli/options"
+	"github.com/verda-cloud/verda-cli/tests/contract/mockapi"
 )
 
 // TestLazyClientInitConcurrent reproduces the lazy-init race: mcp-go dispatches
@@ -71,5 +79,49 @@ func TestLazyClientInitConcurrent(t *testing.T) {
 	}
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("lazy client factory called %d times, want exactly 1", n)
+	}
+}
+
+func TestServeRetriesCredentialResolutionUntilClientReady(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("VERDA_HOME", dir)
+	t.Setenv("VERDA_CLIENT_ID", "")
+	t.Setenv("VERDA_CLIENT_SECRET", "")
+	mock := mockapi.New()
+	t.Cleanup(mock.Close)
+	flags := options.NewOptions()
+	flags.Server = mock.URL()
+	flags.AuthOptions.Profile = "ci"
+	path := filepath.Join(dir, "credentials")
+	flags.AuthOptions.CredentialsFile = path
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newServeServer(flags, cmdutil.IOStreams{ErrOut: io.Discard})
+	write("[other]\n")
+	if _, err := s.verdaClient(); err == nil {
+		t.Fatal("missing profile should fail initialization")
+	}
+	write("[ci]\nverda_client_id = stale\n")
+	req := callReq("create_volume", map[string]any{"name": "retry", "size_gb": 100, "confirm": true})
+	result, err := s.handleCreateVolume(t.Context(), req)
+	if err != nil || !result.IsError || mock.RequestCount(http.MethodPost, "/volumes") != 0 {
+		t.Fatal("incomplete credentials must fail before any mutation")
+	}
+	write("[ci]\nverda_client_id = corrected\nverda_client_secret = test-secret\n")
+	result, err = s.handleCreateVolume(t.Context(), req)
+	if err != nil || result.IsError || mock.RequestCount(http.MethodPost, "/volumes") != 1 {
+		t.Fatal("explicit retry should create exactly one volume")
+	}
+	client, err := s.verdaClient()
+	if err != nil || client.ClientID != "corrected" {
+		t.Fatal("failed attempt left stale credentials")
+	}
+	write("[ci]\nverda_client_id = another\nverda_client_secret = test-secret\n")
+	if next, err := s.verdaClient(); err != nil || next != client || next.ClientID != "corrected" {
+		t.Fatal("credential changes must not switch identities after initialization")
 	}
 }
