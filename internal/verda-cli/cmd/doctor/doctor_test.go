@@ -66,3 +66,16 @@ func TestDoctorIncompleteCredentials(t *testing.T) {
 		t.Fatalf("incomplete credentials: %+v", got)
 	}
 }
+
+func TestDoctorDoesNotClaimSuppliedTokenIsValid(t *testing.T) {
+	opts := options.NewOptions()
+	opts.AuthOptions.BearerToken = "unverified"
+	opts.AuthOptions.ClientID = "test"
+	opts.AuthOptions.ClientSecret = "test"
+	f := cmdutil.NewFactory(opts, cmdutil.IOStreams{ErrOut: io.Discard})
+	cred := checkCredentials(f)
+	auth := checkAuthentication(t.Context(), f, cred, checkResult{Status: "ok"})
+	if cred.Status != "ok" || auth.Status != "skip" || strings.Contains(auth.Detail, "unverified") {
+		t.Fatalf("unexpected token diagnostics: %+v, %+v", cred, auth)
+	}
+}
