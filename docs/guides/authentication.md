@@ -34,3 +34,17 @@ export VERDA_CLIENT_ID=your-client-id
 export VERDA_CLIENT_SECRET=your-client-secret
 verda vm list
 ```
+
+With both variables set, `verda doctor` can check authentication without a credentials file.
+
+## Save a profile from a script
+
+To keep the secret out of the command line, pipe it to `auth login` or redirect a file.
+
+```bash
+verda auth login --profile ci --client-id "$VERDA_CLIENT_ID" --client-secret-stdin < secret.txt
+```
+
+Supply one nonempty secret. A trailing newline is optional. This mode requires
+`--client-id`, rejects `--client-secret`, and never prompts. Use `--agent` for
+a JSON result containing just `profile` and `credentials_file`.

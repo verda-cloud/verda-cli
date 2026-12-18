@@ -118,11 +118,19 @@ func runDoctor(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	return nil
 }
 
-// checkCredentials verifies that a credentials file exists and contains keys.
+// checkCredentials inspects the file only when credential resolution came up short.
 func checkCredentials(f cmdutil.Factory) checkResult {
 	name := "Credentials found"
 
-	credFile := f.Options().AuthOptions.CredentialsFile
+	auth := f.Options().AuthOptions
+	if auth.BearerToken != "" {
+		return checkResult{Name: name, Status: "ok", Detail: "bearer token configured"}
+	}
+	if auth.ClientID != "" && auth.ClientSecret != "" {
+		return checkResult{Name: name, Status: "ok", Detail: "client ID and secret configured"}
+	}
+
+	credFile := auth.CredentialsFile
 	if credFile == "" {
 		var err error
 		credFile, err = clioptions.DefaultCredentialsFilePath()
@@ -142,13 +150,7 @@ func checkCredentials(f cmdutil.Factory) checkResult {
 		return checkResult{Name: name, Status: "fail", Detail: shortPath(credFile) + " is a directory"}
 	}
 
-	// File exists — check if keys are configured.
-	auth := f.Options().AuthOptions
-	if auth.ClientID == "" || auth.ClientSecret == "" {
-		return checkResult{Name: name, Status: "warn", Detail: shortPath(credFile) + " exists but credentials are missing or incomplete"}
-	}
-
-	return checkResult{Name: name, Status: "ok", Detail: shortPath(credFile)}
+	return checkResult{Name: name, Status: "warn", Detail: shortPath(credFile) + " exists but credentials are missing or incomplete"}
 }
 
 // checkAPIReachable sends a HEAD request to the API server.
@@ -185,6 +187,10 @@ func checkAuthentication(ctx context.Context, f cmdutil.Factory, cred, api check
 	ctx, cancel := context.WithTimeout(ctx, f.Options().Timeout)
 	defer cancel()
 
+	// Token returns a supplied bearer token verbatim without contacting the API.
+	if f.Options().AuthOptions.BearerToken != "" {
+		return checkResult{Name: name, Status: "skip", Detail: "supplied bearer token was not verified"}
+	}
 	token := f.Token(ctx)
 	if token == "" {
 		return checkResult{Name: name, Status: "fail", Detail: "could not obtain token"}

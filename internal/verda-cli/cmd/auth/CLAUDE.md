@@ -23,7 +23,8 @@
 - `use` validates the target profile exists in the credentials file before switching
 
 ## Gotchas & Edge Cases
-- The wizard is triggered only when `--client-id` OR `--client-secret` is empty (whitespace-trimmed). If both are provided via flags, the wizard is skipped entirely.
+- The wizard requires a terminal and table output, with a missing client ID or secret. Agent mode and `--client-secret-stdin` never start it.
+- `--client-secret-stdin` requires `--client-id` and rejects `--client-secret` before reading a pipe or redirected file.
 - After the wizard runs, there is a second validation gate -- if client-id or client-secret is still empty (e.g., user cancelled the wizard), the command returns a usage error.
 - `wizard.PasswordPrompt` is used for client-secret (masked input), while other fields use `wizard.TextInputPrompt`.
 - The `selectThemeWizard` pattern of returning `nil` on wizard error (user cancel) is NOT used here -- login returns the wizard error directly.
@@ -36,11 +37,7 @@
   `VERDA_SHARED_CREDENTIALS_FILE` alone is insufficient: `EnsureVerdaDir()` resolves
   through `VerdaDir()` and would still mkdir the real `~/.verda`. Tests must set
   `VERDA_HOME` for the same reason.
-- `login_test.go` covers only the flag-driven path. Supplying both `--client-id` and
-  `--client-secret` is what skips the wizard, so the post-wizard validation gate is
-  unreachable from a test -- the engine is constructed inline in `RunE`, and a wizard in a
-  test would start a real `tea.Program` against the developer's stdin. Covering that gate
-  means injecting the engine.
+- `login_test.go` exercises the flag, stdin, and agent paths. Test interactive steps in `wizard_test.go` with a test engine to avoid running a real TUI.
 
 ## Relationships
 - `cmdutil.Factory` / `cmdutil.IOStreams` -- standard dependency injection

@@ -13,7 +13,7 @@ Exposes Verda Cloud operations as [MCP](https://modelcontextprotocol.io/) tools 
 }
 ```
 
-Credentials are shared with the CLI — run `verda auth login` first in the same profile environment the agent process inherits. The client is created lazily on the first tool call; a credential error is *latched* for the server lifetime (fix credentials, then restart the server).
+Credentials are shared with the CLI — run `verda auth login` first in the same profile environment the agent process inherits. The server creates the API client on the first call that needs it. If missing or incomplete credentials prevent initialization, fix the credentials file and call the tool again. No operation is replayed automatically. Once the client exists, restart the server to change credentials, including when the API rejects a configured secret. Changes to the process environment also require a restart.
 
 ## Tools
 
@@ -112,7 +112,7 @@ mcp-go does not validate arguments against the declared schema. All handlers typ
 ## Files
 
 - `mcp.go` — `verda mcp` / `verda mcp serve` cobra wiring; lazy client creation
-- `server.go` — server struct, `sync.Once` client init, tool-error envelope, strict argument helpers (`requiredString`, `optionalString`, `optionalBool`, `requiredInt`/`optionalInt`, `optionalEnum`, `optionalStringSlice`, `toolErrorResult`)
+- `server.go` — server struct, mutex-protected client initialization, tool-error envelope, strict argument helpers (`requiredString`, `optionalString`, `optionalBool`, `requiredInt`/`optionalInt`, `optionalEnum`, `optionalStringSlice`, `toolErrorResult`)
 - `tools_discovery.go` — locations, instance types, availability, images
 - `tools_cost.go` — balance, estimate (CLI pricing formula via `cmdutil`), running costs
 - `tools_vm.go` — VM list/describe/create/action; `vmActions` table mirrors `cmd/vm/action.go`

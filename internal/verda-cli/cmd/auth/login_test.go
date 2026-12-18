@@ -16,6 +16,8 @@ package auth
 
 import (
 	"bytes"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,13 +27,6 @@ import (
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
 	"github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
-
-// These tests cover the flag-driven write path only. Supplying both
-// --client-id and --client-secret is what skips the wizard (login.go checks
-// them with OR), and a wizard here would start a real tea.Program against the
-// developer's stdin — a hang when `go test` runs from a terminal. The
-// post-wizard "still empty" validation gate is therefore unreachable from a
-// test; covering it needs the engine injected rather than constructed inline.
 
 // sandboxHome points the whole config dir at a temp tree. VERDA_HOME, not
 // VERDA_SHARED_CREDENTIALS_FILE: login calls options.EnsureVerdaDir, which
@@ -47,8 +42,12 @@ func sandboxHome(t *testing.T) string {
 
 func runAuthLoginForTest(t *testing.T, args ...string) error {
 	t.Helper()
-	streams := cmdutil.IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}
-	cmd := NewCmdLogin(cmdutil.NewTestFactory(nil), streams)
+	return runLogin(t, cmdutil.NewTestFactory(nil), cmdutil.IOStreams{Out: io.Discard, ErrOut: io.Discard}, args...)
+}
+
+func runLogin(t *testing.T, f cmdutil.Factory, streams cmdutil.IOStreams, args ...string) error {
+	t.Helper()
+	cmd := NewCmdLogin(f, streams)
 	cmd.SetArgs(args)
 	cmd.SetOut(streams.Out)
 	cmd.SetErr(streams.ErrOut)
@@ -212,5 +211,75 @@ func TestLoginCredentialsFileFlagWinsOverEnv(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "credentials")); !os.IsNotExist(err) {
 		t.Error("the env-var path was written despite --credentials-file")
+	}
+}
+
+func TestLoginSecretStdin(t *testing.T) {
+	for _, agent := range []bool{false, true} {
+		dir := sandboxHome(t)
+		path := filepath.Join(dir, "credentials")
+		var out, stderr bytes.Buffer
+		streams := cmdutil.IOStreams{In: strings.NewReader("piped-secret\r\n"), Out: &out, ErrOut: &stderr}
+		f := cmdutil.NewTestFactory(nil)
+		if agent {
+			f.AgentModeOverride = true
+			f.OutputFormatOverride = options.OutputJSON
+		}
+		if err := runLogin(t, f, streams, "--profile", "ci", "--client-id", "ci-id", "--client-secret-stdin"); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadProfile(t, path, "ci"); got.ClientID != "ci-id" || got.ClientSecret != "piped-secret" {
+			t.Fatal("stored credentials did not match stdin and flags")
+		}
+		if stderr.Len() != 0 || strings.Contains(out.String(), "piped-secret") {
+			t.Fatal("unexpected prompt or secret in output")
+		}
+		if agent {
+			var result map[string]string
+			if err := json.Unmarshal(out.Bytes(), &result); err != nil || len(result) != 2 || result["profile"] != "ci" || result["credentials_file"] != path {
+				t.Fatal("expected JSON with just the profile and credentials path")
+			}
+		} else if out.String() != "Saved profile \"ci\" to "+path+"\n" {
+			t.Fatal("unexpected human-readable output")
+		}
+	}
+}
+
+func TestLoginInvalidInput(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, code string
+		args              []string
+		keepInput         bool
+	}{
+		{"missing ID", "piped-secret", "MISSING_REQUIRED_FLAGS", []string{"--client-secret-stdin"}, true},
+		{"missing secret", "", "MISSING_REQUIRED_FLAGS", []string{"--client-id", "test"}, true},
+		{"conflict", "piped-secret", "VALIDATION_ERROR", []string{"--client-id", "test", "--client-secret", "flag-secret", "--client-secret-stdin"}, true},
+		{"empty flag conflict", "piped-secret", "VALIDATION_ERROR", []string{"--client-id", "test", "--client-secret=", "--client-secret-stdin"}, true},
+		{"empty", "", "VALIDATION_ERROR", []string{"--client-id", "test", "--client-secret-stdin"}, false},
+		{"whitespace", "  \r\n", "VALIDATION_ERROR", []string{"--client-id", "test", "--client-secret-stdin"}, false},
+		{"multiple", "piped-secret\nsecond", "VALIDATION_ERROR", []string{"--client-id", "test", "--client-secret-stdin"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := sandboxHome(t)
+			in := strings.NewReader(tc.input)
+			var out, stderr bytes.Buffer
+			f := cmdutil.NewTestFactory(nil)
+			f.AgentModeOverride = true
+			f.OutputFormatOverride = options.OutputJSON
+			err := runLogin(t, f, cmdutil.IOStreams{In: in, Out: &out, ErrOut: &stderr}, tc.args...)
+			if err == nil || cmdutil.ClassifyError(err).Code != tc.code {
+				t.Fatalf("expected %s", tc.code)
+			}
+			cmdutil.WriteAgentError(&stderr, cmdutil.ClassifyError(err))
+			if out.Len() != 0 || strings.Contains(stderr.String(), "piped-secret") || strings.Contains(stderr.String(), "flag-secret") {
+				t.Fatal("unexpected output or leaked secret")
+			}
+			if tc.keepInput && in.Len() != len(tc.input) {
+				t.Fatal("consumed input before checking flags")
+			}
+			if _, err := os.Stat(filepath.Join(dir, "credentials")); !os.IsNotExist(err) {
+				t.Fatal("unexpected credentials file")
+			}
+		})
 	}
 }
