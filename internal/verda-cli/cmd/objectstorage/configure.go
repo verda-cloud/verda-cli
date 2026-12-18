@@ -95,6 +95,16 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 			// Only the keys gate the wizard — endpoint/region have defaults, so
 			// `configure --access-key X --secret-key Y` is fully non-interactive.
 			if strings.TrimSpace(opts.AccessKey) == "" || strings.TrimSpace(opts.SecretKey) == "" {
+				if f.AgentMode() {
+					var missing []string
+					if strings.TrimSpace(opts.AccessKey) == "" {
+						missing = append(missing, "--access-key")
+					}
+					if strings.TrimSpace(opts.SecretKey) == "" {
+						missing = append(missing, "--secret-key")
+					}
+					return cmdutil.NewMissingFlagsError(missing)
+				}
 				printConfigureIntro(ioStreams)
 				flow := buildConfigureFlow(opts)
 				engine := wizard.NewEngine(f.Prompter(), f.Status(), wizard.WithOutput(ioStreams.ErrOut))
@@ -152,6 +162,11 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 				_ = os.Chmod(path, 0o600)
 			}
 
+			if wrote, err := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), map[string]string{
+				"profile": opts.Profile, "credentials_file": path,
+			}); wrote {
+				return err
+			}
 			_, _ = fmt.Fprintf(ioStreams.Out, "S3 credentials saved to profile %q in %s\n", opts.Profile, path)
 			return nil
 		},

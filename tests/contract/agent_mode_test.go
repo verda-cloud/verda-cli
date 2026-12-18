@@ -312,3 +312,31 @@ func TestAgentEmptyVolumeBatch(t *testing.T) {
 		t.Fatalf("expected empty batch: %v", got)
 	}
 }
+
+func TestAgentStorageConfiguration(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	env := []string{"VERDA_AGENT=1"}
+	requireAgentResult(t, runCLIEnv(t, srv, env, "oss", "show"))
+	r := runCLIEnv(t, srv, env, "oss", "configure", "--access-key", testClientID)
+	requireExit(t, r, 2)
+	if r.Stdout != "" || parseAgentError(t, r).Error.Code != "MISSING_REQUIRED_FLAGS" {
+		t.Fatal("missing storage keys must fail without opening a wizard")
+	}
+	saved := runCLI(t, srv, "--agent", "oss", "configure", "--access-key", testClientID, "--secret-key", testClientSecret)
+	result := requireAgentResult(t, saved)
+	if result["profile"] != "default" || strings.Contains(saved.Stdout, testClientSecret) || strings.Contains(saved.Stdout, testClientID) {
+		t.Fatal("expected only profile and path")
+	}
+}
+
+func TestAgentVolumeActionHasNoSummaryBeforeError(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	vol := srv.SeedVolume("agent-volume", 100)
+	r := runCLI(t, srv, "--agent", "volume", "action", "--id", vol.ID)
+	requireExit(t, r, 2)
+	if r.Stdout != "" || parseAgentError(t, r).Error.Code != "INTERACTIVE_PROMPT_BLOCKED" {
+		t.Fatal("expected a structured prompt error without a volume card")
+	}
+}

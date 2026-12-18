@@ -112,6 +112,19 @@ func hideFlags(fs *pflag.FlagSet, names ...string) {
 	}
 }
 
+// ResolveAgentMode also applies to commands that skip Cloud credential resolution.
+func (o *Options) ResolveAgentMode() {
+	if !o.Agent {
+		o.Agent = viper.GetBool("agent")
+	}
+	if !o.Agent {
+		o.Agent = os.Getenv("VERDA_AGENT") == "1" || os.Getenv("VERDA_AGENT") == "true"
+	}
+	if o.Agent {
+		o.Output = OutputJSON
+	}
+}
+
 // Complete fills in zero-value fields from viper (config file / env).
 //
 //nolint:gocyclo // Configuration resolution checks many sources (flags, env, config, credentials) — inherently sequential.
@@ -131,15 +144,7 @@ func (o *Options) Complete() {
 	if o.Output == "" {
 		o.Output = OutputTable
 	}
-	if !o.Agent {
-		o.Agent = viper.GetBool("agent")
-	}
-	if !o.Agent {
-		o.Agent = os.Getenv("VERDA_AGENT") == "1" || os.Getenv("VERDA_AGENT") == "true"
-	}
-	if o.Agent {
-		o.Output = OutputJSON
-	}
+	o.ResolveAgentMode()
 	a := o.AuthOptions
 
 	// --- 1. Resolve credentials file first (needed by profile resolution). ---
