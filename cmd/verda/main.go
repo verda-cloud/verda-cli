@@ -26,37 +26,36 @@ import (
 
 func main() {
 	root, opts := cmd.NewRootCommand(cmdutil.NewStdIOStreams())
-	if err := root.Execute(); errors.Is(err, cmd.ErrVersionRequested) {
-		// --version flag was handled; exit cleanly.
+	executed, err := root.ExecuteC()
+	// Prompt cancellation stays silent even in agent mode.
+	if err == nil || errors.Is(err, cmd.ErrVersionRequested) || cmdutil.IsPromptCancel(err) {
 		return
-	} else if cmdutil.IsPromptCancel(err) {
-		// User cancel (Ctrl+C / Esc from a prompt or wizard) — clean exit,
-		// no stderr noise. Real failures propagate below. Checked before the
-		// agent-mode branch so a cancel stays silent there too.
-		return
-	} else if err != nil {
-		// One classifier, two renderers: JSON envelope for agents, the same
-		// classified message as plain text for humans.
-		ae := cmdutil.ClassifyError(err)
-
-		if opts.Agent || cmdutil.IsAgentError(err) {
-			cmdutil.WriteAgentError(os.Stderr, ae)
-			os.Exit(ae.ExitCode)
-		}
-
-		msg := ae.Message
-		// For auth-related errors, append profile context so the user
-		// knows which profile was used and how to switch.
-		if isAuthRelated(msg) && opts.AuthOptions != nil {
-			auth := opts.AuthOptions
-			msg += fmt.Sprintf("\n  using profile %q from %s", auth.Profile, auth.CredentialsFile)
-			msg += "\n  hint: run 'verda auth use' to switch profile, or 'verda auth show' to check credentials"
-		}
-		fmt.Fprintln(os.Stderr, msg)
-		// Human failures stay exit 1; ae.ExitCode is agent-mode only, so `$?`
-		// keeps its meaning for existing callers.
-		os.Exit(1)
 	}
+
+	// One classifier, two renderers: JSON envelope for agents, the same
+	// classified message as plain text for humans.
+	ae := cmdutil.ClassifyError(err)
+
+	if opts.Agent || cmdutil.IsAgentError(err) {
+		if opts.Agent {
+			addRecoveryHint(executed.CommandPath(), ae)
+		}
+		cmdutil.WriteAgentError(os.Stderr, ae)
+		os.Exit(ae.ExitCode)
+	}
+
+	msg := ae.Message
+	// For auth-related errors, append profile context so the user
+	// knows which profile was used and how to switch.
+	if isAuthRelated(msg) && opts.AuthOptions != nil {
+		auth := opts.AuthOptions
+		msg += fmt.Sprintf("\n  using profile %q from %s", auth.Profile, auth.CredentialsFile)
+		msg += "\n  hint: run 'verda auth use' to switch profile, or 'verda auth show' to check credentials"
+	}
+	fmt.Fprintln(os.Stderr, msg)
+	// Human failures stay exit 1; ae.ExitCode is agent-mode only, so `$?`
+	// keeps its meaning for existing callers.
+	os.Exit(1)
 }
 
 func isAuthRelated(msg string) bool {
@@ -66,4 +65,44 @@ func isAuthRelated(msg string) bool {
 		strings.Contains(lower, "unauthorized") ||
 		strings.Contains(lower, "authentication failed") ||
 		strings.Contains(lower, "invalid client")
+}
+
+func addRecoveryHint(path string, ae *cmdutil.AgentError) {
+	hint := recoveryHint(path, ae.Code)
+	if hint == "" || ae.Details["hint"] != nil {
+		return
+	}
+	if ae.Details == nil {
+		ae.Details = make(map[string]any)
+	}
+	ae.Details["hint"] = hint
+}
+
+// recoveryHint uses Cobra's canonical command path, never arguments or flag values.
+func recoveryHint(path, code string) string {
+	switch code {
+	case "CONFIRMATION_REQUIRED":
+		return "Ask the user to confirm this action before retrying with --yes."
+	case "INTERACTIVE_PROMPT_BLOCKED", "MISSING_REQUIRED_FLAGS", "VALIDATION_ERROR":
+		return "Check '" + path + " --help' for the required arguments and flags."
+	case "AUTH_ERROR":
+		switch {
+		case strings.HasPrefix(path, "verda object-storage "):
+			return "Check the selected S3 profile with 'verda --agent object-storage show'."
+		case strings.HasPrefix(path, "verda registry "):
+			return "Check the selected registry profile with 'verda --agent registry show'."
+		default:
+			return "Check the active profile with 'verda --agent auth show' and ask the user to verify its permissions."
+		}
+	case "NOT_FOUND":
+		return "List resources in the selected profile and verify the resource ID."
+	case "INSUFFICIENT_BALANCE":
+		return "Check 'verda --agent cost balance' and ask the user to review available funds."
+	case "SSH_KEY_REQUIRED":
+		return "List keys with 'verda --agent ssh-key list' and pass the selected ID with --ssh-key."
+	case "API_ERROR":
+		return "Check the API response and current resource state before retrying a change."
+	default:
+		return ""
+	}
 }

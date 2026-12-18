@@ -139,6 +139,11 @@ func runAdd(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, 
 		return err
 	}
 
+	// Script bodies can contain secrets. Report only the created resource.
+	result := map[string]string{"id": script.ID, "name": script.Name}
+	if wrote, err := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result); wrote {
+		return err
+	}
 	_, _ = fmt.Fprintf(ioStreams.Out, "Added startup script: %s (%s)\n", script.Name, script.ID)
 	return nil
 }
