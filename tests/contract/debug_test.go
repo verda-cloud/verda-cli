@@ -17,10 +17,10 @@ package contract
 import (
 	"strings"
 	"testing"
+
+	"github.com/verda-cloud/verda-cli/tests/contract/mockapi"
 )
 
-// TestDebugRedaction: --debug dumps every request/response body to stderr, so
-// the OAuth token exchange must never leak credential values (review H1).
 func TestDebugRedaction(t *testing.T) {
 	t.Parallel()
 
@@ -37,7 +37,6 @@ func TestDebugRedaction(t *testing.T) {
 		}
 	}
 
-	// JSON token request: redactSensitiveJSON handles "client_secret": "...".
 	t.Run("json token request", func(t *testing.T) {
 		t.Parallel()
 		srv := newServer(t)
@@ -46,10 +45,6 @@ func TestDebugRedaction(t *testing.T) {
 		assertNoSecrets(t, r)
 	})
 
-	// The SDK retries the token request form-encoded when the API answers the
-	// JSON attempt with 400. Review H1: that body (incl. client_secret=...)
-	// must be redacted too, and the redacted marker proves the redactor ran
-	// (not merely that the body vanished).
 	t.Run("form-encoded token fallback", func(t *testing.T) {
 		t.Parallel()
 		srv := newServer(t)
@@ -61,4 +56,23 @@ func TestDebugRedaction(t *testing.T) {
 			t.Fatalf("expected form-body redaction marker in stderr, got none:\n%s", r.Stderr)
 		}
 	})
+}
+
+func TestCreateDebugOutputOnce(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	r := runCLIEnv(t, srv, []string{"VERDA_DEBUG=true"}, "--debug", "-o", "json", "vm", "create",
+		"--kind", "cpu", "--instance-type", mockapi.TypeCPU, "--os", "ubuntu-24.04",
+		"--hostname", "debug-create", "--wait")
+	requireExit(t, r, 0)
+	var instance struct {
+		ID string `json:"id"`
+	}
+	requireCleanJSON(t, r, &instance)
+	if instance.ID == "" || strings.Count(r.Stdout+r.Stderr, instance.ID) != 1 {
+		t.Fatalf("expected one instance ID across stdout and stderr:\n%s\n%s", r.Stdout, r.Stderr)
+	}
+	if strings.Count(r.Stderr, `"instance_type"`) != 1 || strings.Count(r.Stderr, "HTTP POST /instances ") != 1 {
+		t.Fatalf("expected one request payload and one create status:\n%s", r.Stderr)
+	}
 }
