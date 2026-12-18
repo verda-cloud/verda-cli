@@ -213,7 +213,6 @@ no credentials file at all, so CI never has to write secrets to disk:
 
 ```bash
 export VERDA_S3_ACCESS_KEY=... VERDA_S3_SECRET_KEY=...
-export VERDA_S3_ENDPOINT=https://objects.eu-north-3.verda.storage
 verda object-storage ls s3://my-bucket
 ```
 
@@ -238,7 +237,7 @@ omitted target returns the command help (or a structured error in `--agent`).
 
 | Command | Interactive trigger (on a TTY) | Flow |
 |---------|--------------------------------|------|
-| `configure` | any of `--access-key`/`--secret-key`/`--endpoint` missing | credential wizard |
+| `configure` | `--access-key` or `--secret-key` missing | credential wizard |
 | `ls` | no argument | folder browser (drill in, per-object actions, multi-download) |
 | `cp` | no destination (and not a bare `s3://` download) | upload wizard (source → bucket → folder → confirm) |
 | `mb` | no argument | prompts for the new bucket name |
@@ -277,7 +276,7 @@ SDK usage (AWS SDK v2):
 
 Business logic:
 
-- **Credential resolution**: per-invocation flags > profile keys (`verda_s3_*`) > `DefaultEndpoint` fallback for endpoint
+- **Credential resolution**: per-invocation flags > `VERDA_S3_*` env > profile keys (`verda_s3_*`); endpoint and region fall back to `DefaultEndpoint` / `defaultRegion`
 - **Filter matching**: `filepath.Match` against the relative path (not basename). `*` does not cross `/`. Shared `matchFilters` lives in `rm.go`.
 - **Batching**: `DeleteObjects` in groups of 1000 (`maxDeleteBatch` in `rb.go`) for `rm --recursive` and `rb --force`.
 - **Pagination**: sync and recursive copy/move reject incomplete listings when a truncated response has a missing or repeated continuation token. Sync does not begin transfers or deletion until both inventories are complete.
