@@ -125,6 +125,20 @@ verda_s3_access_key = AKIA123
 	}
 }
 
+// A missing access key is still reported.
+func TestShow_PartialMissingAccessKey(t *testing.T) {
+	// no t.Parallel: t.Setenv.
+	t.Setenv("VERDA_S3_ACCESS_KEY", "")
+	path := writeCredsFile(t, `[default]
+verda_s3_secret_key = secret456
+`)
+	_, stderr := runShow(t, path)
+
+	if !strings.Contains(stderr, "Missing: access key") {
+		t.Errorf("expected a 'Missing: access key' hint on stderr:\n%s", stderr)
+	}
+}
+
 func TestShow_NotConfigured(t *testing.T) {
 	// no t.Parallel
 	missing := filepath.Join(t.TempDir(), "does-not-exist")
