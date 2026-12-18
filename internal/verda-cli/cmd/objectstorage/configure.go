@@ -94,17 +94,17 @@ func NewCmdConfigure(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Only the keys gate the wizard — endpoint/region have defaults, so
 			// `configure --access-key X --secret-key Y` is fully non-interactive.
-			if strings.TrimSpace(opts.AccessKey) == "" || strings.TrimSpace(opts.SecretKey) == "" {
-				if f.AgentMode() {
-					var missing []string
-					if strings.TrimSpace(opts.AccessKey) == "" {
-						missing = append(missing, "--access-key")
-					}
-					if strings.TrimSpace(opts.SecretKey) == "" {
-						missing = append(missing, "--secret-key")
-					}
-					return cmdutil.NewMissingFlagsError(missing)
-				}
+			var missing []string
+			if strings.TrimSpace(opts.AccessKey) == "" {
+				missing = append(missing, "--access-key")
+			}
+			if strings.TrimSpace(opts.SecretKey) == "" {
+				missing = append(missing, "--secret-key")
+			}
+			if len(missing) > 0 && f.AgentMode() {
+				return cmdutil.NewMissingFlagsError(missing)
+			}
+			if len(missing) > 0 {
 				printConfigureIntro(ioStreams)
 				flow := buildConfigureFlow(opts)
 				engine := wizard.NewEngine(f.Prompter(), f.Status(), wizard.WithOutput(ioStreams.ErrOut))
