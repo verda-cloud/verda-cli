@@ -91,11 +91,16 @@ func runVolumeAction(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IO
 		return fmt.Errorf("fetching volume: %w", err)
 	}
 
-	renderVolumeSummary(ioStreams.Out, vol)
+	if !f.AgentMode() {
+		renderVolumeSummary(ioStreams.Out, vol)
+	}
 
 	// Build actions, some need user input collected before execute.
 	actions := buildVolumeActions(ctx, prompter, client, vol)
 	if len(actions) == 0 {
+		if f.AgentMode() {
+			return cmdutil.NewValidationError("id", "no actions available for this volume")
+		}
 		_, _ = fmt.Fprintf(ioStreams.ErrOut, "No actions available for this volume.\n")
 		return nil
 	}
@@ -291,6 +296,9 @@ func selectVolume(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 	}
 
 	if len(volumes) == 0 {
+		if f.AgentMode() {
+			return "", cmdutil.NewNotFoundError("volume", "no volumes available")
+		}
 		_, _ = fmt.Fprintln(ioStreams.Out, "No volumes found.")
 		return "", nil
 	}

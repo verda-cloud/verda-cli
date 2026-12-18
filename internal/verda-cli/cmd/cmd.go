@@ -77,14 +77,10 @@ func NewRootCommand(ioStreams cmdutil.IOStreams) (*cobra.Command, *clioptions.Op
 			return cmd.Help()
 		},
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			// --agent forces JSON before credential skip paths run Complete().
-			if opts.Agent {
-				opts.Output = "json"
-			}
-
 			// Commands that legitimately run without resolved credentials (mcp serve,
 			// auth show/use, registry/object-storage/skills trees, doctor).
 			if skipCredentialResolution(cmd) {
+				opts.ResolveAgentMode()
 				log.Init(opts.Log)
 				return nil
 			}
