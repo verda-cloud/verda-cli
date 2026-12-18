@@ -15,6 +15,9 @@
 package contract
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,6 +90,10 @@ func TestAgentVolumeDeleteGate(t *testing.T) {
 	}
 	if got := env.Error.Details["action"]; got != "delete" {
 		t.Fatalf("details.action = %v, want delete", got)
+	}
+	hint, _ := env.Error.Details["hint"].(string)
+	if !strings.Contains(hint, "confirm") || !strings.Contains(hint, "--yes") {
+		t.Fatalf("unsafe or missing confirmation hint: %q", hint)
 	}
 	if !srv.HasVolume(vol.ID) {
 		t.Fatal("volume deleted despite missing --yes; mock count:", srv.VolumeCount())
@@ -163,6 +170,9 @@ func TestAgentErrorClassification(t *testing.T) {
 		if env.Error.Code != "AUTH_ERROR" {
 			t.Fatalf("code = %q, want AUTH_ERROR\nstderr: %s", env.Error.Code, r.Stderr)
 		}
+		if hint, _ := env.Error.Details["hint"].(string); !strings.Contains(hint, "auth show") {
+			t.Fatalf("missing credential diagnostic: %q", hint)
+		}
 		if got := env.Error.Details["status"]; got != float64(401) {
 			t.Fatalf("details.status = %v, want 401", got)
 		}
@@ -183,4 +193,122 @@ func TestAgentErrorClassification(t *testing.T) {
 			t.Fatalf("details.status = %v, want 500", got)
 		}
 	})
+}
+
+func requireAgentResult(t *testing.T, r cliResult) map[string]any {
+	t.Helper()
+	requireExit(t, r, 0)
+	if r.Stderr != "" {
+		t.Fatalf("unexpected agent stderr: %q", r.Stderr)
+	}
+	var result map[string]any
+	requireCleanJSON(t, r, &result)
+	return result
+}
+
+func TestAgentCredentialStatus(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	for _, tc := range []struct {
+		command string
+		env     []string
+		loaded  bool
+	}{
+		{"auth", nil, true},
+		{"auth", []string{"VERDA_CLIENT_ID=", "VERDA_CLIENT_SECRET="}, false},
+		{"oss", nil, false},
+		{"oss", []string{
+			"VERDA_S3_ACCESS_KEY=" + testClientID,
+			"VERDA_S3_SECRET_KEY=" + testClientSecret,
+			"VERDA_S3_ENDPOINT=https://objects.example.com",
+		}, true},
+	} {
+		r := runCLIEnv(t, srv, tc.env, "--agent", tc.command, "show")
+		got := requireAgentResult(t, r)
+		if strings.Contains(r.Stdout, testClientSecret) || strings.Contains(r.Stdout, testClientID) {
+			t.Fatalf("%s show leaked credentials", tc.command)
+		}
+		if path, _ := got["credentials_file"].(string); got["profile"] != "default" || path == "" {
+			t.Fatalf("missing profile information: %v", got)
+		}
+		if tc.command == "auth" {
+			if got["client_id_loaded"] != tc.loaded || got["client_secret_loaded"] != tc.loaded || got["base_url"] != srv.URL() {
+				t.Fatalf("unexpected auth status: %v", got)
+			}
+			continue
+		}
+		overrides, ok := got["env_overrides"].([]any)
+		if !ok || len(overrides) != len(tc.env) || got["s3_configured"] != tc.loaded ||
+			got["access_key_loaded"] != tc.loaded || got["secret_key_loaded"] != tc.loaded {
+			t.Fatalf("unexpected S3 status: %v", got)
+		}
+	}
+}
+
+func TestAgentStartupScriptAdd(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	r := runCLI(t, srv, "--agent", "startup-script", "add", "--name", "boot", "--script", "echo script-body")
+	got := requireAgentResult(t, r)
+	if id, _ := got["id"].(string); id == "" || got["name"] != "boot" || strings.Contains(r.Stdout, "script-body") {
+		t.Fatalf("expected script metadata without contents: %v", got)
+	}
+}
+
+func TestAgentVolumeCreateStreams(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	args := []string{"volume", "create", "--name", "sample", "--size", "10", "--location", "FIN-01", "--yes"}
+	r := runCLI(t, srv, args...)
+	requireExit(t, r, 0)
+	if !strings.Contains(r.Stderr, "Volume Summary") || !strings.Contains(r.Stdout, "Created volume:") {
+		t.Fatalf("missing human output: %+v", r)
+	}
+
+	agentArgs := append([]string{"--agent"}, args...)
+	for _, status := range []string{"created", "detached"} {
+		if status == "detached" {
+			agentArgs = append(agentArgs, "--wait")
+		}
+		got := requireAgentResult(t, runCLI(t, srv, agentArgs...))
+		if id, _ := got["id"].(string); !srv.HasVolume(id) || got["status"] != status {
+			t.Fatalf("unexpected volume result: %v", got)
+		}
+	}
+
+	srv.FailRoute("/volumes", 500)
+	failed := runCLI(t, srv, agentArgs...)
+	requireExit(t, failed, 4)
+	if env := parseAgentError(t, failed); failed.Stdout != "" || env.Error.Code != "API_ERROR" {
+		t.Fatalf("unexpected volume failure: %+v", failed)
+	}
+}
+
+func TestAgentAuthUse(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "credentials")
+	if err := os.WriteFile(path, []byte("[staging]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := requireAgentResult(t, runCLI(t, newServer(t), "--agent", "auth", "use", "staging", "--credentials-file", path))
+	if got["profile"] != "staging" {
+		t.Fatalf("unexpected active profile: %v", got)
+	}
+}
+
+func TestAgentSSHKeyAdd(t *testing.T) {
+	t.Parallel()
+	r := runCLI(t, newServer(t), "--agent", "ssh-key", "add", "--name", "runner", "--public-key", "ssh-ed25519 test")
+	got := requireAgentResult(t, r)
+	if id, _ := got["id"].(string); id == "" || got["name"] != "runner" {
+		t.Fatalf("unexpected key: %v", got)
+	}
+}
+
+func TestAgentEmptyVolumeBatch(t *testing.T) {
+	t.Parallel()
+	got := requireAgentResult(t, runCLI(t, newServer(t), "--agent", "volume", "delete", "--all", "--yes"))
+	if results, ok := got["results"].([]any); !ok || len(results) != 0 || got["total"] != float64(0) {
+		t.Fatalf("expected empty batch: %v", got)
+	}
 }

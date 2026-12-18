@@ -121,8 +121,10 @@ func New() *Server {
 	mux.HandleFunc("GET /volume-types", s.handleVolumeTypes)
 	mux.HandleFunc("GET /ssh-keys", s.handleListSSHKeys)
 	mux.HandleFunc("POST /ssh-keys", s.handleCreateSSHKey)
+	mux.HandleFunc("GET /ssh-keys/{id}", s.handleGetSSHKey)
 	mux.HandleFunc("DELETE /ssh-keys/{id}", s.handleDeleteSSHKey)
 	mux.HandleFunc("GET /scripts", s.handleListScripts)
+	mux.HandleFunc("POST /scripts", s.handleCreateScript)
 	mux.HandleFunc("GET /locations", s.handleListLocations)
 	mux.HandleFunc("GET /instance-availability", s.handleAvailability)
 	mux.HandleFunc("GET /instance-availability/{type}", s.handleTypeAvailability)
@@ -678,7 +680,18 @@ func (s *Server) handleCreateSSHKey(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC),
 	}
 	s.sshKeys[key.ID] = &key
-	writeJSON(w, http.StatusOK, key)
+	_, _ = w.Write([]byte(key.ID))
+}
+
+func (s *Server) handleGetSSHKey(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, ok := s.sshKeys[r.PathValue("id")]
+	if !ok {
+		writeError(w, http.StatusNotFound, "ssh key not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, []*verda.SSHKey{key})
 }
 
 func (s *Server) handleDeleteSSHKey(w http.ResponseWriter, r *http.Request) {
@@ -691,6 +704,17 @@ func (s *Server) handleDeleteSSHKey(w http.ResponseWriter, r *http.Request) {
 	}
 	delete(s.sshKeys, id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleCreateScript(w http.ResponseWriter, r *http.Request) {
+	var req verda.CreateStartupScriptRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "not valid json")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	writeJSON(w, http.StatusOK, verda.StartupScript{ID: s.newIDLocked(), Name: req.Name, Script: req.Script})
 }
 
 // --- misc read-only sets ---

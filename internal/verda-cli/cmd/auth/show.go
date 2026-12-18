@@ -39,6 +39,17 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			opts.Complete()
 
 			auth := opts.AuthOptions
+			payload := map[string]any{
+				"profile":              auth.Profile,
+				"credentials_file":     auth.CredentialsFile,
+				"base_url":             opts.Server,
+				"client_id_loaded":     auth.ClientID != "",
+				"client_secret_loaded": auth.ClientSecret != "",
+			}
+			if wrote, err := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), payload); wrote {
+				return err
+			}
+
 			_, _ = fmt.Fprintf(ioStreams.Out, "profile:              %s\n", auth.Profile)
 			_, _ = fmt.Fprintf(ioStreams.Out, "credentials_file:     %s\n", auth.CredentialsFile)
 			_, _ = fmt.Fprintf(ioStreams.Out, "base_url:             %s\n", opts.Server)
