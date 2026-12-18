@@ -305,7 +305,7 @@ func TestCreateSNPIdentityChecks(t *testing.T) {
 	const badAuthor = "author signature on the ID key is invalid"
 	for _, tc := range []struct {
 		name, changeFile string
-		offset           int
+		offset           uint64
 		flags            []string
 		wantError        string
 		wantWarning      string
@@ -330,7 +330,7 @@ func TestCreateSNPIdentityChecks(t *testing.T) {
 			switch tc.changeFile {
 			case "":
 			case "signed":
-				block, auth := signedSNPIdentity(t, uint64(tc.offset))
+				block, auth := signedSNPIdentity(t, tc.offset)
 				for name, data := range map[string][]byte{"id_block": block, "id_auth": auth} {
 					paths[name] = filepath.Join(t.TempDir(), name)
 					if err := os.WriteFile(paths[name], data, 0o600); err != nil {
