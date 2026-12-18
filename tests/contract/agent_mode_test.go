@@ -340,3 +340,26 @@ func TestAgentVolumeActionHasNoSummaryBeforeError(t *testing.T) {
 		t.Fatal("expected a structured prompt error without a volume card")
 	}
 }
+
+func TestAgentStatusStripsURLSecrets(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	const endpoint = "https://user:password@example.org/v1?token=sensitive#private"
+	const want = "https://example.org/v1"
+	auth := requireAgentResult(t, runCLI(t, srv, "--agent", "--base-url", endpoint, "auth", "show"))
+	storage := requireAgentResult(t, runCLIEnv(t, srv, []string{"VERDA_S3_ENDPOINT=" + endpoint}, "--agent", "oss", "show"))
+	if auth["base_url"] != want || storage["endpoint"] != want {
+		t.Fatal("status URLs must omit userinfo, query and fragment")
+	}
+}
+
+func TestAgentVolumeWaitFailurePreservesID(t *testing.T) {
+	t.Parallel()
+	srv := newServer(t)
+	r := runCLI(t, srv, "--agent", "volume", "create", "--name", "accepted", "--size", "50", "--location", "FIN-01", "--yes", "--wait", "--wait-timeout", "0s")
+	env := parseAgentError(t, r)
+	id, _ := env.Error.Details["volume_id"].(string)
+	if r.Stdout != "" || !srv.HasVolume(id) || env.Error.Details["hint"] == nil {
+		t.Fatalf("expected accepted ID and guidance on poll error: %+v", r)
+	}
+}

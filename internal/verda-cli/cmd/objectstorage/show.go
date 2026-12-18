@@ -68,8 +68,8 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 				"env_overrides":     append([]string{}, envApplied...),
 				"access_key_loaded": creds.AccessKey != "",
 				"secret_key_loaded": creds.SecretKey != "",
-				"endpoint":          creds.Endpoint,
-				"region":            creds.Region,
+				"endpoint":          cmdutil.DisplayEndpoint(resolveEndpoint(creds, "")),
+				"region":            firstNonEmpty(creds.Region, defaultRegion),
 			}
 			if wrote, werr := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), payload); wrote {
 				return werr

@@ -297,7 +297,7 @@ func selectVolume(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 
 	if len(volumes) == 0 {
 		if f.AgentMode() {
-			return "", cmdutil.NewNotFoundError("volume", "no volumes available")
+			return "", &cmdutil.AgentError{Code: "NOT_FOUND", Message: "No volumes available", ExitCode: cmdutil.ExitNotFound, Details: map[string]any{"resource": "volume"}}
 		}
 		_, _ = fmt.Fprintln(ioStreams.Out, "No volumes found.")
 		return "", nil
