@@ -348,6 +348,11 @@ func TestAgentStatusStripsURLSecrets(t *testing.T) {
 	const want = "https://example.org/v1"
 	auth := requireAgentResult(t, runCLI(t, srv, "--agent", "--base-url", endpoint, "auth", "show"))
 	storage := requireAgentResult(t, runCLIEnv(t, srv, []string{"VERDA_S3_ENDPOINT=" + endpoint}, "--agent", "oss", "show"))
+	table := runCLIEnv(t, srv, []string{"VERDA_S3_ENDPOINT=" + endpoint, "VERDA_S3_ACCESS_KEY=" + testClientID, "VERDA_S3_SECRET_KEY=" + testClientSecret}, "oss", "show")
+	requireExit(t, table, 0)
+	if !strings.Contains(table.Stdout, want) || strings.ContainsAny(table.Stdout, "@?#") {
+		t.Fatal("human-readable storage status must also strip URL secrets")
+	}
 	if auth["base_url"] != want || storage["endpoint"] != want {
 		t.Fatal("status URLs must omit userinfo, query and fragment")
 	}
