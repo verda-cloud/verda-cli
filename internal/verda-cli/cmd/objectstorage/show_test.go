@@ -90,7 +90,10 @@ verda_s3_region = eu-north-1
 // Keys alone are a complete setup: endpoint and region fall back to the same
 // defaults the S3 client uses, so show must not report them as missing.
 func TestShow_KeysOnlyUsesDefaults(t *testing.T) {
-	// no t.Parallel
+	// no t.Parallel: t.Setenv. Empty env counts as unset, so ambient
+	// VERDA_S3_* cannot fill in the values under test.
+	t.Setenv("VERDA_S3_ENDPOINT", "")
+	t.Setenv("VERDA_S3_REGION", "")
 	path := writeCredsFile(t, `[default]
 verda_s3_access_key = AKIA123
 verda_s3_secret_key = secret456
@@ -110,7 +113,8 @@ verda_s3_secret_key = secret456
 
 // A missing secret key is still reported.
 func TestShow_PartialMissingSecret(t *testing.T) {
-	// no t.Parallel
+	// no t.Parallel: t.Setenv.
+	t.Setenv("VERDA_S3_SECRET_KEY", "")
 	path := writeCredsFile(t, `[default]
 verda_s3_access_key = AKIA123
 `)

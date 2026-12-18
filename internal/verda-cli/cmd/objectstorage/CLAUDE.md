@@ -33,8 +33,8 @@ variable counts as unset, so `export VERDA_S3_REGION=` cannot blank a good
 profile. A complete env set needs no credentials file at all — that is the CI
 case, and `loadCredsFromFactory` even tolerates an unresolvable file path (no
 `HOME`) when env alone is complete. `HasCredentials()` (access key + secret;
-endpoint and region default) still gates, so a partial env fails loudly instead
-of half-overriding.
+endpoint and region default) still gates, so a missing key or secret fails
+loudly with the "run configure" hint.
 
 `show` uses the same resolver and prints an `env_overrides:` line naming the
 variables in play (**names only, never values**) — without it, `show` would

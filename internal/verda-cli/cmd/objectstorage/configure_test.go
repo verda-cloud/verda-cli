@@ -114,10 +114,10 @@ func TestResolveCredentialsFileExplicit(t *testing.T) {
 func TestProfileChoices(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "credentials")
+	// Keys only: endpoint and region default, so this is a complete setup.
 	content := `[default]
 verda_s3_access_key = AKIA
 verda_s3_secret_key = secret
-verda_s3_endpoint = https://objects.example.storage
 
 [production]
 verda_client_id = api-only

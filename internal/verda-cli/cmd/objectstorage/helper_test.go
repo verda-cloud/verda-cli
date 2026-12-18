@@ -146,6 +146,7 @@ func TestLoadCredsFromFactoryKeysOnlyEnvWithoutFile(t *testing.T) {
 	t.Setenv("VERDA_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "absent"))
 	t.Setenv("VERDA_S3_ACCESS_KEY", "REPLACE_ME_ENV_KEY")
 	t.Setenv("VERDA_S3_SECRET_KEY", "REPLACE_ME_ENV_SECRET")
+	t.Setenv("VERDA_S3_ENDPOINT", "") // empty = unset; shields from ambient env
 
 	creds, err := loadCredsFromFactory(s3TestFactory())
 	if err != nil {

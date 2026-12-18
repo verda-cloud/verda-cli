@@ -207,6 +207,7 @@ func TestResolveS3CredentialsMissingFileIncompleteEnv(t *testing.T) {
 func TestResolveS3CredentialsMissingFileKeysOnlyEnv(t *testing.T) {
 	t.Setenv("VERDA_S3_ACCESS_KEY", "REPLACE_ME_ENV_KEY")
 	t.Setenv("VERDA_S3_SECRET_KEY", "REPLACE_ME_ENV_SECRET")
+	t.Setenv("VERDA_S3_ENDPOINT", "") // empty = unset; shields from ambient env
 
 	creds, _, err := ResolveS3Credentials(filepath.Join(t.TempDir(), "absent"), "default")
 	if err != nil {
