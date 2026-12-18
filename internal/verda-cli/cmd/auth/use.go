@@ -74,6 +74,9 @@ func NewCmdUse(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 				return err
 			}
 
+			if wrote, err := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), map[string]string{"profile": profile}); wrote {
+				return err
+			}
 			_, _ = fmt.Fprintf(ioStreams.Out, "Active auth profile: %s\n", profile)
 			return nil
 		},

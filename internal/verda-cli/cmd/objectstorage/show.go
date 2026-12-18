@@ -60,6 +60,21 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			// Same resolver the transfer commands use, or show would report
 			// "not configured" for an env-only setup that `ls` handles fine.
 			creds, envApplied, err := options.ResolveS3Credentials(path, profile)
+			creds.Endpoint = cmdutil.DisplayEndpoint(creds.Endpoint)
+
+			payload := map[string]any{
+				"profile":           profile,
+				"credentials_file":  path,
+				"s3_configured":     creds.HasCredentials(),
+				"env_overrides":     append([]string{}, envApplied...),
+				"access_key_loaded": creds.AccessKey != "",
+				"secret_key_loaded": creds.SecretKey != "",
+				"endpoint":          resolveEndpoint(creds, ""),
+				"region":            firstNonEmpty(creds.Region, defaultRegion),
+			}
+			if wrote, werr := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), payload); wrote {
+				return werr
+			}
 
 			_, _ = fmt.Fprintf(ioStreams.Out, "profile:           %s\n", profile)
 			_, _ = fmt.Fprintf(ioStreams.Out, "credentials_file:  %s\n", path)

@@ -27,6 +27,7 @@ import (
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
+	"github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
 
 type createOptions struct {
@@ -157,27 +158,9 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		opts.Location = location
 	}
 
-	// Summary with pricing.
-	bold := lipgloss.NewStyle().Bold(true)
-	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	priceStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-
-	monthlyPerGB := vtMap[opts.Type].Price.PricePerMonthPerGB
-	hourly := cmdutil.VolumeHourlyPrice(monthlyPerGB, opts.Size)
-	monthly := cmdutil.VolumeMonthlyPrice(monthlyPerGB, opts.Size)
-
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "\n  %s\n", bold.Render("Volume Summary"))
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s\n\n", dim.Render(strings.Repeat("─", 45)))
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", dim.Render("Name:    "), opts.Name)
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %dGB\n", dim.Render("Size:    "), opts.Size)
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", dim.Render("Type:    "), opts.Type)
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", dim.Render("Location:"), opts.Location)
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "\n  %s\n", dim.Render(strings.Repeat("─", 45)))
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %-30s %s\n", "Unit price", priceStyle.Render(fmt.Sprintf("$%.2f/GB/mo", monthlyPerGB)))
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %-30s %s\n", "Monthly", priceStyle.Render(fmt.Sprintf("$%.2f/mo", monthly)))
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", bold.Render(fmt.Sprintf("%-30s", "Hourly")), bold.Render(priceStyle.Render(fmt.Sprintf("$%.4f/hr", hourly))))
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s\n", dim.Render(cmdutil.PriceDisclaimer))
-	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s\n\n", dim.Render(strings.Repeat("─", 45)))
+	if !f.AgentMode() {
+		printVolumeSummary(ioStreams, opts, vtMap[opts.Type].Price.PricePerMonthPerGB)
+	}
 
 	if !opts.Yes {
 		confirmed, err := prompter.Confirm(ctx, "Create volume?", tui.WithConfirmDefault(true))
@@ -218,37 +201,76 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		return err
 	}
 
-	if f.AgentMode() {
-		// Structured result. With --wait, the polled volume document below
-		// is the single agent-mode payload instead.
-		if !opts.Wait.Wait {
-			result := map[string]any{
-				"action":   "create",
-				"id":       volID,
-				"name":     opts.Name,
-				"size_gb":  opts.Size,
-				"type":     opts.Type,
-				"location": opts.Location,
-				"status":   "created",
-			}
-			_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
-		}
-	} else {
+	if f.OutputFormat() == options.OutputTable {
 		_, _ = fmt.Fprintf(ioStreams.Out, "Created volume: %s (%s)\n", opts.Name, volID)
 	}
 
 	if opts.Wait.Wait {
-		vol, err := cmdutil.PollVolumeStatus(ctx, ioStreams.ErrOut, client, volID, opts.Wait, "detached")
+		progress := ioStreams.ErrOut
+		if f.OutputFormat() != options.OutputTable {
+			progress = nil
+		}
+		vol, err := cmdutil.PollVolumeStatus(ctx, progress, client, volID, opts.Wait, "detached")
 		if err != nil {
-			return err
+			return volumeWaitError(f, ioStreams, volID, err)
 		}
 		if vol != nil {
-			if wrote, werr := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), cmdutil.NewVolumeView(vol)); wrote {
-				return werr
-			}
+			_, err = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), cmdutil.NewVolumeView(vol))
 		}
+		return err
 	}
-	return nil
+
+	result := map[string]any{
+		"action":   "create",
+		"id":       volID,
+		"name":     opts.Name,
+		"size_gb":  opts.Size,
+		"type":     opts.Type,
+		"location": opts.Location,
+		"status":   "created",
+	}
+	_, err = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
+	return err
+}
+
+// A failed poll does not roll back an accepted, billable create.
+func volumeWaitError(f cmdutil.Factory, streams cmdutil.IOStreams, id string, err error) error {
+	const hint = "Check the existing volume before retrying creation."
+	if f.AgentMode() {
+		ae := cmdutil.ClassifyError(err)
+		if ae.Details == nil {
+			ae.Details = make(map[string]any)
+		}
+		ae.Details["volume_id"] = id
+		ae.Details["hint"] = hint
+		return ae
+	}
+	if f.OutputFormat() != options.OutputTable {
+		_, _ = fmt.Fprintf(streams.ErrOut, "Created volume %s. %s\n", id, hint)
+	}
+	return err
+}
+
+func printVolumeSummary(ioStreams cmdutil.IOStreams, opts *createOptions, monthlyPerGB float64) {
+	bold := lipgloss.NewStyle().Bold(true)
+	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	priceStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
+
+	hourly := cmdutil.VolumeHourlyPrice(monthlyPerGB, opts.Size)
+	monthly := cmdutil.VolumeMonthlyPrice(monthlyPerGB, opts.Size)
+
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "\n  %s\n", bold.Render("Volume Summary"))
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s\n\n", dim.Render(strings.Repeat("─", 45)))
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", dim.Render("Name:    "), opts.Name)
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %dGB\n", dim.Render("Size:    "), opts.Size)
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", dim.Render("Type:    "), opts.Type)
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", dim.Render("Location:"), opts.Location)
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "\n  %s\n", dim.Render(strings.Repeat("─", 45)))
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %-30s %s\n", "Unit price", priceStyle.Render(fmt.Sprintf("$%.2f/GB/mo", monthlyPerGB)))
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %-30s %s\n", "Monthly", priceStyle.Render(fmt.Sprintf("$%.2f/mo", monthly)))
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s  %s\n", bold.Render(fmt.Sprintf("%-30s", "Hourly")), bold.Render(priceStyle.Render(fmt.Sprintf("$%.4f/hr", hourly))))
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s\n", dim.Render(cmdutil.PriceDisclaimer))
+	_, _ = fmt.Fprintf(ioStreams.ErrOut, "  %s\n\n", dim.Render(strings.Repeat("─", 45)))
 }
 
 // promptSize asks for the volume size in GiB. Returns (0, nil) when the user

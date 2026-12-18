@@ -22,6 +22,10 @@ Every error follows this JSON envelope:
 | `message` | string | Human-readable explanation. Agents can show this to the user or use it for context. |
 | `details` | object | Optional structured data specific to the error code. Contents vary by code. |
 
+The CLI may include a string in `error.details.hint` with a suggested next step.
+Use `code` and the other structured fields for program logic. Hint text can change.
+A hint never grants permission to repeat a command or pass `--yes`.
+
 ## Error Codes
 
 ### `MISSING_REQUIRED_FLAGS`
@@ -71,7 +75,8 @@ A destructive action (delete, shutdown) was attempted without `--yes`. The agent
     "code": "CONFIRMATION_REQUIRED",
     "message": "destructive action \"delete\" requires --yes in agent mode",
     "details": {
-      "action": "delete"
+      "action": "delete",
+      "hint": "Ask the user to confirm this action before retrying with --yes."
     }
   }
 }

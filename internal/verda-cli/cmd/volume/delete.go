@@ -253,7 +253,7 @@ func runBatchVolumeDelete(ctx context.Context, f cmdutil.Factory, ioStreams cmdu
 		return err
 	}
 
-	if len(volumes) == 0 {
+	if len(volumes) == 0 && !f.AgentMode() {
 		_, _ = fmt.Fprintln(ioStreams.Out, "No matching volumes found.")
 		return nil
 	}

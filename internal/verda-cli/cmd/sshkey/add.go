@@ -120,6 +120,9 @@ func runAdd(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, 
 		return err
 	}
 
+	if wrote, err := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), cmdutil.NewSSHKeyView(key)); wrote {
+		return err
+	}
 	_, _ = fmt.Fprintf(ioStreams.Out, "Added SSH key: %s (%s)\n", key.Name, key.ID)
 	return nil
 }
