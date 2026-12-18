@@ -123,6 +123,9 @@ func checkCredentials(f cmdutil.Factory) checkResult {
 	name := "Credentials found"
 
 	auth := f.Options().AuthOptions
+	if auth.BearerToken != "" {
+		return checkResult{Name: name, Status: "ok", Detail: "bearer token configured"}
+	}
 	if auth.ClientID != "" && auth.ClientSecret != "" {
 		return checkResult{Name: name, Status: "ok", Detail: "client ID and secret configured"}
 	}
@@ -184,6 +187,10 @@ func checkAuthentication(ctx context.Context, f cmdutil.Factory, cred, api check
 	ctx, cancel := context.WithTimeout(ctx, f.Options().Timeout)
 	defer cancel()
 
+	// Token returns a supplied bearer token verbatim without contacting the API.
+	if f.Options().AuthOptions.BearerToken != "" {
+		return checkResult{Name: name, Status: "skip", Detail: "supplied bearer token was not verified"}
+	}
 	token := f.Token(ctx)
 	if token == "" {
 		return checkResult{Name: name, Status: "fail", Detail: "could not obtain token"}
