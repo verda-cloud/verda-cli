@@ -27,6 +27,7 @@ import (
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
+	"github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
 
 type createOptions struct {
@@ -200,18 +201,18 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		return err
 	}
 
-	if f.OutputFormat() == "table" {
+	if f.OutputFormat() == options.OutputTable {
 		_, _ = fmt.Fprintf(ioStreams.Out, "Created volume: %s (%s)\n", opts.Name, volID)
 	}
 
 	if opts.Wait.Wait {
 		progress := ioStreams.ErrOut
-		if f.OutputFormat() != "table" {
+		if f.OutputFormat() != options.OutputTable {
 			progress = nil
 		}
 		vol, err := cmdutil.PollVolumeStatus(ctx, progress, client, volID, opts.Wait, "detached")
 		if err != nil {
-			return err
+			return volumeWaitError(f, ioStreams, volID, err)
 		}
 		if vol != nil {
 			_, err = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), cmdutil.NewVolumeView(vol))
@@ -229,6 +230,24 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		"status":   "created",
 	}
 	_, err = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
+	return err
+}
+
+// A failed poll does not roll back an accepted, billable create.
+func volumeWaitError(f cmdutil.Factory, streams cmdutil.IOStreams, id string, err error) error {
+	const hint = "Check the existing volume before retrying creation."
+	if f.AgentMode() {
+		ae := cmdutil.ClassifyError(err)
+		if ae.Details == nil {
+			ae.Details = make(map[string]any)
+		}
+		ae.Details["volume_id"] = id
+		ae.Details["hint"] = hint
+		return ae
+	}
+	if f.OutputFormat() != options.OutputTable {
+		_, _ = fmt.Fprintf(streams.ErrOut, "Created volume %s. %s\n", id, hint)
+	}
 	return err
 }
 
