@@ -1,7 +1,7 @@
 # Changelog
 
 
-## [Unreleased]
+## [v1.13.0] - 2026-12-19
 - [`d931f84`] Feat: Add SEV-SNP and TDX launch security flags to vm create for CC instances
 
 ## [v1.12.1] - 2026-12-14

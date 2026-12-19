@@ -2,7 +2,7 @@
 
 # verda vm
 
-> Verda CLI **v1.12.1** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.13.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage virtual machines
 
@@ -132,16 +132,24 @@ verda vm create [flags]
 **Flags**
 
 ```text
+      --author-key-enabled                     Verify the AMD SEV-SNP author key supplied in the ID authentication block
       --contract string                        Billing contract: pay_as_go, long_term, or spot. Long-term durations are not exposed by POST /v1/instances.
       --coupon string                          Coupon code to apply to the instance creation
       --description string                     Human-readable description; defaults to the hostname
       --existing-volume strings                Existing volume ID to attach; repeat the flag for multiple volumes
+      --expected-launch-digest value           Compare the signed SNP ID block with an independently computed launch digest (96 hex digits, checked locally)
       --from string[=" "]                      Create from a saved template; use alone to pick from list
+      --host-data-file file                    AMD SEV-SNP HOST_DATA from a raw 32-byte file
       --hostname string                        Hostname for the new VM
+      --id-auth-file file                      AMD SEV-SNP ID authentication block (requires --id-block-file) from a raw 4096-byte file
+      --id-block-file file                     AMD SEV-SNP ID block (requires --id-auth-file) from a raw 96-byte file
       --instance-type string                   Instance type, for example 1V100.6V
       --is-spot                                Request a spot instance
       --kind string                            Compute class: gpu or cpu
       --location string                        Location code, for example FIN-01 (default "FIN-01")
+      --mr-config-id-file file                 Intel TDX MRCONFIGID from a raw 48-byte file
+      --mr-owner-config-file file              Intel TDX MROWNERCONFIG from a raw 48-byte file
+      --mr-owner-file file                     Intel TDX MROWNER from a raw 48-byte file
       --os string                              OS image slug or an existing detached OS volume ID
       --os-volume-name string                  Name of the OS volume to create; requires --os-volume-size
       --os-volume-on-spot-discontinue string   Spot discontinue policy for the OS volume: keep_detached, move_to_trash, or delete_permanently; requires --os-volume-size and --is-spot
@@ -189,6 +197,10 @@ verda vm create \
 --os-volume-size 100 \
 --hostname gpu-runner \
 --ssh-key ssh_key_123
+
+# Create a confidential VM from a template, with raw SEV-SNP launch files
+verda vm create --from snp-vm --host-data-file host-data.bin \
+--id-block-file id-block.bin --id-auth-file id-auth.bin
 ```
 
 ## verda vm delete

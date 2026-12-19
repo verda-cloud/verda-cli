@@ -2,7 +2,7 @@
 
 # verda mk8s (experimental)
 
-> Verda CLI **v1.12.1** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
+> Verda CLI **v1.13.0** · [other versions](https://github.com/verda-cloud/verda-cli/tags)
 
 Manage Kubernetes clusters, node pools and kubeconfigs
 
