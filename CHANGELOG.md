@@ -1,6 +1,9 @@
 # Changelog
 
 
+## [Unreleased]
+- [`d931f84`] Feat: Add SEV-SNP and TDX launch security flags to vm create for CC instances
+
 ## [v1.12.1] - 2026-12-14
 - [`f0ececc`] [CC-1212]: accept CPU-<family> instance types as CPU
 
