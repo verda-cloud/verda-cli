@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -53,7 +54,7 @@ const (
 // malformed JSON. An unterminated value (a body cut short) is redacted to the
 // end of the text instead of passing through.
 var sensitiveJSONFieldRe = regexp.MustCompile(
-	`("(?i:client_secret|secret_access_key|service_account_key|value_or_reference_to_secret|base64_content|docker_config_json|jupyter_token|access_token|refresh_token|id_token|password|api_key|key|bearer|authorization|kubeconfig|value|script|startup_script)")(\s*:\s*)"(?:[^"\\]|\\.)*\\?(?:"|$)`)
+	`("(?i:client_secret|secret_access_key|service_account_key|value_or_reference_to_secret|base64_content|docker_config_json|jupyter_token|access_token|refresh_token|id_token|password|api_key|key|bearer|authorization|kubeconfig|value|script|startup_script|host_data|id_block|id_auth|mr_config_id|mr_owner|mr_owner_config)")(\s*:\s*)"(?:[^"\\]|\\.)*\\?(?:"|$)`)
 
 // sensitiveFormFieldRe matches name=value pairs in form-encoded bodies whose
 // values are secrets. The SDK retries /oauth2/token form-encoded when the API
@@ -103,6 +104,7 @@ type Factory interface {
 	Options() *clioptions.Options
 	// VerdaClient returns a configured Verda SDK client.
 	VerdaClient() (*verda.Client, error)
+	InstanceCreateClient() (*verda.Client, error)
 	// Login authenticates and returns a bearer token.
 	Login(ctx context.Context) (string, error)
 	// Token resolves a bearer token using the best available method.
@@ -160,14 +162,31 @@ func debugBody(path, contentType string, body []byte) string {
 // debugTransport logs HTTP request and response wire details to out when
 // enabled() returns true. The Authorization header value is redacted.
 type debugTransport struct {
-	base    http.RoundTripper
-	out     io.Writer
-	enabled func() bool
+	base       http.RoundTripper
+	out        io.Writer
+	enabled    func() bool
+	statusOnly bool
 }
 
 func (t *debugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.enabled == nil || !t.enabled() || t.out == nil {
 		return t.base.RoundTrip(req)
+	}
+	if t.statusOnly {
+		resp, err := t.base.RoundTrip(req)
+		if resp != nil {
+			operation := req.Method
+			switch path := req.URL.Path; {
+			case strings.HasSuffix(path, "/instances"):
+				operation += " /instances"
+			case strings.Contains(path, "/instances/"):
+				operation += " /instances/{id}"
+			case strings.HasSuffix(path, "/oauth2/token"):
+				operation += " /oauth2/token"
+			}
+			_, _ = fmt.Fprintf(t.out, "DEBUG: HTTP %s %s\n", operation, resp.Status)
+		}
+		return resp, err
 	}
 
 	var reqBody []byte
@@ -207,6 +226,7 @@ func (t *debugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return resp, err
 	}
 
+	_, _ = fmt.Fprintf(t.out, "DEBUG: HTTP response %s\n", resp.Status)
 	var respBody []byte
 	if resp.Body != nil {
 		b, rerr := io.ReadAll(resp.Body)
@@ -221,7 +241,6 @@ func (t *debugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		respBody = b
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 	}
-	_, _ = fmt.Fprintf(t.out, "DEBUG: HTTP response %s\n", resp.Status)
 	if len(respBody) > 0 {
 		_, _ = fmt.Fprintf(t.out, "DEBUG: response body: %s\n", debugBody(req.URL.Path, resp.Header.Get("Content-Type"), respBody))
 	}
@@ -279,10 +298,28 @@ func (f *factoryImpl) AgentMode() bool      { return f.opts.Agent }
 
 // VerdaClient creates or reuses the shared Verda SDK client.
 func (f *factoryImpl) VerdaClient() (*verda.Client, error) {
-	if f.verda != nil {
-		return f.verda, nil
+	if f.verda == nil {
+		client, err := f.newVerdaClient(f.client, false)
+		if err != nil {
+			return nil, err
+		}
+		f.verda = client
 	}
+	return f.verda, nil
+}
 
+func (f *factoryImpl) InstanceCreateClient() (*verda.Client, error) {
+	httpClient := *f.client
+	if wire, ok := httpClient.Transport.(*debugTransport); ok {
+		trace := *wire
+		trace.statusOnly = true
+		trace.enabled = func() bool { return f.Debug() || strings.EqualFold(os.Getenv("VERDA_DEBUG"), "true") }
+		httpClient.Transport = &trace
+	}
+	return f.newVerdaClient(&httpClient, true)
+}
+
+func (f *factoryImpl) newVerdaClient(httpClient *http.Client, instanceCreate bool) (*verda.Client, error) {
 	auth := f.opts.AuthOptions
 	if auth.ClientID == "" || auth.ClientSecret == "" {
 		return nil, errors.New("no credentials configured\n\n" +
@@ -295,7 +332,7 @@ func (f *factoryImpl) VerdaClient() (*verda.Client, error) {
 		verda.WithBaseURL(f.opts.Server),
 		verda.WithClientID(auth.ClientID),
 		verda.WithClientSecret(auth.ClientSecret),
-		verda.WithHTTPClient(f.client),
+		verda.WithHTTPClient(httpClient),
 		verda.WithUserAgent(userAgentString()),
 	}
 	if auth.BearerToken != "" {
@@ -306,6 +343,11 @@ func (f *factoryImpl) VerdaClient() (*verda.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	if instanceCreate {
+		// VERDA_DEBUG installs a second wire logger in the SDK, including on follow-up reads.
+		client.Logger = &verda.NoOpLogger{}
+		client.Middleware = verda.NewDefaultMiddlewareWithUserAgent(client.Logger, client.UserAgent)
+	}
 
 	// SDK v1.10.0 runs this middleware around a no-op handler, so nothing is retried today.
 	// A later SDK that retries would also retry POST creates (shouldRetry ignores the method).
@@ -313,7 +355,6 @@ func (f *factoryImpl) VerdaClient() (*verda.Client, error) {
 		retryMaxAttempts, retryInitialDelay, client.Logger,
 	))
 
-	f.verda = client
 	return client, nil
 }
 

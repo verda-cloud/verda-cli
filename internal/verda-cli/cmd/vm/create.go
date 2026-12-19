@@ -79,6 +79,7 @@ type createOptions struct {
 	Contract        string
 	Pricing         string
 	StartupScriptID string
+	launchSecurity  launchSecurity
 	ExistingVolumes []string
 	VolumeSpecs     []string
 	IsSpot          bool
@@ -153,6 +154,10 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 			  --os-volume-size 100 \
 			  --hostname gpu-runner \
 			  --ssh-key ssh_key_123
+
+			# Create a confidential VM from a template, with raw SEV-SNP launch files
+			verda vm create --from snp-vm --host-data-file host-data.bin \
+			  --id-block-file id-block.bin --id-auth-file id-auth.bin
 		`),
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -183,6 +188,7 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 	flags.StringVar(&opts.Pricing, "pricing", "", "Pricing mode string accepted by the API, for example FIXED_PRICE")
 	flags.StringVar(&opts.StartupScriptID, "startup-script", "", "Startup script ID to attach")
 	flags.StringVar(&opts.StartupScriptID, "startup-script-id", "", "Alias of --startup-script")
+	opts.launchSecurity.addFlags(cmd)
 	flags.StringSliceVar(&opts.ExistingVolumes, "existing-volume", nil, "Existing volume ID to attach; repeat the flag for multiple volumes")
 	flags.StringArrayVar(&opts.VolumeSpecs, "volume", nil, "Create and attach a new volume using name:size:type[:location[:on-spot-discontinue]]")
 	flags.BoolVar(&opts.IsSpot, "is-spot", false, "Request a spot instance")
@@ -202,53 +208,53 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 	_ = flags.MarkHidden("ssh-key-id")
 	_ = flags.MarkHidden("startup-script-id")
 	_ = flags.MarkHidden("spot")
-	// AgentMode is always false at registration: the factory is built during
-	// command-tree construction, before flags are parsed. The agent no-wait
-	// default is applied in runCreate instead.
 	opts.Wait.AddFlags(flags, true)
 
 	return cmd
 }
 
 func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, opts *createOptions) error {
-	// Verify credentials are available before doing anything.
-	client, err := f.VerdaClient()
+	security, warnings, err := opts.launchSecurity.forRequest(cmd)
+	if err != nil {
+		return cmdutil.UsageErrorf(cmd, "%v", err)
+	}
+	for _, w := range warnings {
+		_, _ = fmt.Fprintf(ioStreams.ErrOut, "Warning: %s\n", w)
+	}
+	client, err := f.InstanceCreateClient()
 	if err != nil {
 		return err
 	}
 
-	// In agent mode, report missing required flags as a structured error.
 	if missing := missingCreateFlags(opts); f.AgentMode() && len(missing) > 0 {
 		return cmdutil.NewMissingFlagsError(missing)
 	}
 
-	// Template + wizard: apply template if --from is used, then fill remaining fields.
 	if done, err := resolveCreateInputs(cmd, f, ioStreams, client, opts); done || err != nil {
 		return err
 	}
 
-	req, err := opts.request()
+	base, err := opts.request()
 	if err != nil {
 		return cmdutil.UsageErrorf(cmd, "%v", err)
 	}
+	req := createInstanceRequest{CreateInstanceRequest: base, LaunchSecurity: security}
 
 	cmdutil.DebugJSON(ioStreams.ErrOut, f.Debug(), "Request payload:", req)
 
-	// Agent mode returns after issuance unless --wait was passed explicitly: the
-	// flag default is locked in at command construction, before --agent is parsed.
+	// Apply the agent default here because --agent is parsed after flag registration.
 	wait := opts.Wait.Wait && (!f.AgentMode() || cmd.Flags().Changed("wait"))
 
 	createCtx, createCancel := context.WithTimeout(cmd.Context(), f.Options().Timeout)
 	defer createCancel()
 
 	instance, err := cmdutil.WithSpinner(createCtx, f.Status(), "Creating VM instance...", func(ctx context.Context) (*verda.Instance, error) {
-		return client.Instances.Create(createCtx, req)
+		return req.create(ctx, client)
 	})
 	if err != nil {
 		return err
 	}
 
-	// Structured output: emit JSON and return (optionally after waiting).
 	if wrote, werr := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), cmdutil.NewInstanceView(instance)); wrote {
 		if werr != nil {
 			return werr
@@ -260,7 +266,6 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		return nil
 	}
 
-	// Show live status view, polling until the instance reaches a terminal state.
 	if !wait {
 		_, _ = fmt.Fprintf(ioStreams.Out, "Created instance: %s (%s)\n", instance.Hostname, instance.ID)
 		return nil
@@ -293,8 +298,8 @@ func missingCreateFlags(opts *createOptions) []string {
 	return missing
 }
 
-func runWizard(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, opts *createOptions) error {
-	flow := buildCreateFlow(ctx, f.VerdaClient, opts, WizardModeDeploy)
+func runWizard(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, opts *createOptions, client *verda.Client) error {
+	flow := buildCreateFlow(ctx, func() (*verda.Client, error) { return client, nil }, opts, WizardModeDeploy)
 	engine := wizard.NewEngine(f.Prompter(), f.Status(), wizard.WithOutput(ioStreams.ErrOut))
 	return engine.Run(ctx, flow)
 }

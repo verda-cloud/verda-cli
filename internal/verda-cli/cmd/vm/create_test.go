@@ -16,18 +16,360 @@ package vm
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
+	clioptions "github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
+
+// The raw SNP fixtures contain OpenSSL-backed P-384 signatures over the ID block and its encoded ID key.
+func readSNPFixture(t *testing.T, field string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "snp_"+field+".bin")) //nolint:gosec // The fixture path is fixed.
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func checkCreateBody(t *testing.T, body io.Reader, instanceType string, want map[string]any) {
+	t.Helper()
+	var got map[string]any
+	if err := json.NewDecoder(body).Decode(&got); err != nil {
+		t.Error(err)
+	}
+	if got["instance_type"] != instanceType || got["hostname"] != "cc-test" || got["location_code"] != verda.LocationFIN03 {
+		t.Errorf("ordinary create fields or location default missing: %v", got)
+	}
+	security, present := got["launch_security"]
+	if present != (len(want) > 0) || (present && !reflect.DeepEqual(security, want)) {
+		t.Error("launch_security does not match the expected file contents and flags")
+	}
+}
+
+func signedSNPIdentity(t *testing.T, policy uint64) (block, auth []byte) {
+	t.Helper()
+	block = make([]byte, snpIDBlockSize)
+	binary.LittleEndian.PutUint64(block[0x58:], policy)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha512.Sum384(block)
+	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth = make([]byte, snpIDAuthSize)
+	binary.LittleEndian.PutUint32(auth[:4], 1) // ECDSA P-384 with SHA-384
+	putSNPInteger(auth[0x40:], r)
+	putSNPInteger(auth[0x40+72:], s)
+	binary.LittleEndian.PutUint32(auth[0x240:], 2) // curve P-384
+	putSNPInteger(auth[0x244:], key.X)
+	putSNPInteger(auth[0x244+72:], key.Y)
+	return block, auth
+}
+
+func putSNPInteger(dst []byte, v *big.Int) {
+	b := v.Bytes()
+	slices.Reverse(b)
+	copy(dst[:72], b)
+}
+
+func TestCreateLaunchSecurityWire(t *testing.T) {
+	t.Parallel()
+
+	type inputFile struct {
+		flag, key string
+		data      []byte
+	}
+	for _, tc := range []struct {
+		name, instanceType string
+		files              []inputFile
+		authorKey          bool
+	}{
+		{"SNP", "8B300.240V.CC", []inputFile{
+			{"--host-data-file", "host_data", bytes.Repeat([]byte{1}, 32)},
+			{"--id-block-file", "id_block", readSNPFixture(t, "id_block")},
+			{"--id-auth-file", "id_auth", readSNPFixture(t, "id_auth")},
+		}, true},
+		{"TDX", "8B200.240V.CC.INTEL", []inputFile{
+			{"--mr-config-id-file", "mr_config_id", bytes.Repeat([]byte{1}, 48)},
+			{"--mr-owner-file", "mr_owner", bytes.Repeat([]byte{2}, 48)},
+			{"--mr-owner-config-file", "mr_owner_config", bytes.Repeat([]byte{3}, 48)},
+		}, false},
+		{"ordinary", "1V100.6V", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			args := []string{"--instance-type", tc.instanceType, "--kind", "gpu", "--hostname", "cc-test", "--os", "ubuntu-24.04", "--wait=false", "--location="}
+			want := make(map[string]any)
+			for _, file := range tc.files {
+				path := filepath.Join(t.TempDir(), file.key+".bin")
+				if err := os.WriteFile(path, file.data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, file.flag, path)
+				want[file.key] = base64.StdEncoding.EncodeToString(file.data)
+			}
+			if tc.authorKey {
+				digest := sha512.Sum384([]byte("Verda CLI SNP test guest"))
+				args = append(args, "--author-key-enabled", "--expected-launch-digest", strings.ToUpper(hex.EncodeToString(digest[:])))
+				want["author_key_enabled"] = true
+			}
+
+			mux := baseMux()
+			var creates atomic.Int32
+			mux.HandleFunc("POST /instances", func(w http.ResponseWriter, r *http.Request) {
+				creates.Add(1)
+				if r.Header.Get("Authorization") != "Bearer test-token" {
+					t.Error("bearer token missing")
+				}
+				checkCreateBody(t, r.Body, tc.instanceType, want)
+				if tc.authorKey {
+					w.WriteHeader(http.StatusAccepted)
+					_, _ = io.WriteString(w, "cc-id")
+					return
+				}
+				_, _ = io.WriteString(w, `{"id":"cc-id","hostname":"cc-test"}`)
+			})
+			mux.HandleFunc("GET /instances/cc-id", func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, `{"id":"cc-id","hostname":"cc-test","status":"running"}`)
+			})
+			h := newTestHarness(t, mux)
+			cmd := NewCmdCreate(launchTestFactory(h), h.IOStreams)
+			if tc.authorKey {
+				args = append(args, "--wait=true")
+			}
+			cmd.SetArgs(args)
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			var result verda.Instance
+			if err := json.Unmarshal(h.Stdout.Bytes(), &result); err != nil || result.ID != "cc-id" || creates.Load() != 1 {
+				t.Fatalf("expected one successful create, got %s (err %v)", h.Stdout, err)
+			}
+			log := h.Stderr.String()
+			if strings.Count(h.Stdout.String()+log, result.ID) != 1 || strings.Count(log, `"instance_type"`) != 1 || strings.Count(log, "HTTP POST /instances ") != 1 {
+				t.Fatalf("expected one result ID, one request payload and one create POST trace, got %s", log)
+			}
+			for _, file := range tc.files {
+				if strings.Contains(h.Stderr.String(), want[file.key].(string)) {
+					t.Errorf("debug output contains %s", file.flag)
+				}
+			}
+		})
+	}
+}
+
+func TestCreateRejectsInvalidLaunchFiles(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(name string, size int) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	host, block, auth, owner := write("host", 32), write("block", 96), write("auth", 4096), write("owner", 48)
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"short", []string{"--mr-config-id-file", host}, host + " must contain exactly 48 raw bytes"},
+		{"long", []string{"--host-data-file", owner}, "32 raw bytes"},
+		{"unreadable", []string{"--host-data-file", filepath.Join(dir, "absent")}, "absent"},
+		{"empty path", []string{"--host-data-file="}, "--host-data-file"},
+		{"block only", []string{"--id-block-file", block}, "supplied together"},
+		{"auth only", []string{"--id-auth-file", auth}, "supplied together"},
+		{"author only", []string{"--author-key-enabled"}, "requires --id-block-file"},
+		{"mixed", []string{"--host-data-file", host, "--mr-owner-file", owner}, "cannot be combined"},
+		{"digest without block", []string{"--expected-launch-digest", strings.Repeat("00", 48)}, "requires --id-block-file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mux := baseMux()
+			mux.HandleFunc("POST /instances", func(http.ResponseWriter, *http.Request) { t.Error("invalid request reached the API") })
+			h := newTestHarness(t, mux)
+			cmd := NewCmdCreate(h.Factory, h.IOStreams)
+			cmd.SetArgs(append([]string{"--instance-type", "8B300.240V.CC", "--kind", "gpu", "--hostname", "cc-test", "--os", "ubuntu-24.04"}, tc.args...))
+			err := cmd.Execute()
+			var usage *cmdutil.UsageError
+			if !errors.As(err, &usage) || !strings.Contains(usage.Message(), tc.want) {
+				t.Fatalf("expected a usage error containing %q, got %v", tc.want, err)
+			}
+			if strings.Count(usage.Message(), dir) > 1 {
+				t.Errorf("file path printed more than once: %s", usage.Message())
+			}
+			if classified := cmdutil.ClassifyError(err); classified.Code != "VALIDATION_ERROR" || classified.ExitCode != cmdutil.ExitBadArgs {
+				t.Fatalf("unexpected agent error %+v", classified)
+			}
+		})
+	}
+}
+
+func launchTestFactory(h *testHarness) cmdutil.Factory {
+	opts := clioptions.NewOptions()
+	opts.Debug, opts.Agent, opts.Output, opts.Server = true, true, "json", h.Server.URL
+	opts.AuthOptions = &clioptions.AuthOptions{ClientID: "id", ClientSecret: "test", BearerToken: "test-token"}
+	return cmdutil.NewFactory(opts, h.IOStreams)
+}
+
+func TestConfidentialCreateRedactsEchoInBothDebugLogs(t *testing.T) {
+	t.Setenv("VERDA_DEBUG", "true")
+	host := bytes.Repeat([]byte{0xff}, 32)
+	encoded := base64.StdEncoding.EncodeToString(host)
+	mux := baseMux()
+	mux.HandleFunc("POST /instances", func(w http.ResponseWriter, r *http.Request) {
+		checkCreateBody(t, r.Body, "8B300.240V.CC", map[string]any{"host_data": encoded})
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			t.Error("missing authorization")
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprintf(w, `{"code":"invalid_launch","message":"invalid input: %s","details":["%s"]}`, encoded, strings.ReplaceAll(encoded, "/", `\/`))
+	})
+	h := newTestHarness(t, mux)
+	client, err := launchTestFactory(h).InstanceCreateClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, quiet := client.Logger.(*verda.NoOpLogger); !quiet {
+		t.Fatal("SDK logging also enabled for a CLI-managed launch")
+	}
+	req := createInstanceRequest{
+		CreateInstanceRequest: verda.CreateInstanceRequest{InstanceType: "8B300.240V.CC", Image: "ubuntu-24.04", Hostname: "cc-test"},
+		LaunchSecurity:        &launchSecurity{HostData: host},
+	}
+	_, err = req.create(t.Context(), client)
+	var apiErr *verda.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Code != "invalid_launch" ||
+		apiErr.Message != "invalid input: <redacted>" || apiErr.Details != `["<redacted>"]` {
+		t.Fatalf("lost create diagnostic: %v", err)
+	}
+	log := h.Stderr.String()
+	if strings.Contains(err.Error()+log, encoded) || strings.Count(log, "HTTP POST /instances 400 Bad Request") != 1 || strings.Contains(log, "invalid input") {
+		t.Fatal("expected logs and returned error to hide the launch input and retain the HTTP status")
+	}
+}
+
+func TestCreateReportsIDWhenReadBackFails(t *testing.T) {
+	t.Parallel()
+	host := filepath.Join(t.TempDir(), "host")
+	if err := os.WriteFile(host, make([]byte, 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mux := baseMux()
+	mux.HandleFunc("POST /instances", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, "cc-id")
+	})
+	mux.HandleFunc("GET /instances/cc-id", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	})
+	h := newTestHarness(t, mux)
+	cmd := NewCmdCreate(h.Factory, h.IOStreams)
+	cmd.SetArgs([]string{"--instance-type", "8B300.240V.CC", "--kind", "gpu", "--hostname", "cc-test", "--os", "ubuntu-24.04", "--wait=false", "--host-data-file", host})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "instance cc-id was created") {
+		t.Fatalf("expected the error to carry the new instance ID, got %v", err)
+	}
+}
+
+func TestCreateSNPIdentityChecks(t *testing.T) {
+	t.Parallel()
+	const badSignature = "ID block signature is invalid"
+	const badAuthor = "author signature on the ID key is invalid"
+	for _, tc := range []struct {
+		name, changeFile string
+		offset           uint64
+		flags            []string
+		wantError        string
+		wantWarning      string
+	}{
+		{"signed ID block without reference", "", 0, nil, "", ""},
+		{"different policy", "signed", 0x30001, nil, "", "guest policy 0x30001; Verda currently launches SEV-SNP guests with policy 0x30000"},
+		{"changed block contents", "id_block", 0x30, nil, badSignature, ""},
+		{"changed ID signature", "id_auth", 0x40, nil, badSignature, ""},
+		{"wrong ID key algorithm", "id_auth", 0, nil, badSignature, ""},
+		{"wrong ID curve", "id_auth", 0x240, nil, badSignature, ""},
+		{"out of range ID coordinate", "id_auth", 0x244 + 48, nil, badSignature, ""},
+		{"changed author signature", "id_auth", 0x680, []string{"--author-key-enabled"}, badAuthor, ""},
+		{"author signature unused", "id_auth", 0x680, nil, "", ""},
+		{"different reference digest", "", 0, []string{"--expected-launch-digest", strings.Repeat("ff", 48)}, "differs from --expected-launch-digest", ""},
+		{"non-hex digest", "", 0, []string{"--expected-launch-digest", strings.Repeat("gg", 48)}, "96 hexadecimal digits", ""},
+		{"short digest", "", 0, []string{"--expected-launch-digest", "aa"}, "96 hexadecimal digits", ""},
+		{"empty digest", "", 0, []string{"--expected-launch-digest="}, "96 hexadecimal digits", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			paths := map[string]string{"id_block": "testdata/snp_id_block.bin", "id_auth": "testdata/snp_id_auth.bin"}
+			switch tc.changeFile {
+			case "":
+			case "signed":
+				block, auth := signedSNPIdentity(t, tc.offset)
+				for name, data := range map[string][]byte{"id_block": block, "id_auth": auth} {
+					paths[name] = filepath.Join(t.TempDir(), name)
+					if err := os.WriteFile(paths[name], data, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			default:
+				data := readSNPFixture(t, tc.changeFile)
+				data[tc.offset] ^= 1
+				path := filepath.Join(t.TempDir(), tc.changeFile)
+				if err := os.WriteFile(path, data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				paths[tc.changeFile] = path
+			}
+			var stderr bytes.Buffer
+			cmd := NewCmdCreate(&cmdutil.TestFactory{}, cmdutil.IOStreams{Out: io.Discard, ErrOut: &stderr})
+			cmd.SilenceErrors, cmd.SilenceUsage = true, true
+			cmd.SetArgs(append([]string{"--id-block-file", paths["id_block"], "--id-auth-file", paths["id_auth"]}, tc.flags...))
+			err := cmd.Execute()
+			if tc.wantError == "" {
+				if !errors.Is(err, cmdutil.ErrNoClient) {
+					t.Fatalf("valid files should reach client setup, got %v", err)
+				}
+				if warned := strings.Contains(stderr.String(), "Warning: "); warned != (tc.wantWarning != "") || !strings.Contains(stderr.String(), tc.wantWarning) {
+					t.Fatalf("expected warning %q, got %q", tc.wantWarning, stderr.String())
+				}
+				return
+			}
+			var usage *cmdutil.UsageError
+			if !errors.As(err, &usage) || !strings.Contains(usage.Message(), tc.wantError) {
+				t.Fatalf("expected a usage error containing %q, got %v", tc.wantError, err)
+			}
+			if classified := cmdutil.ClassifyError(err); classified.Code != "VALIDATION_ERROR" || classified.ExitCode != 2 {
+				t.Fatalf("unexpected agent error %+v", classified)
+			}
+		})
+	}
+}
 
 func TestCreateOptionsRequestDefaultsDescription(t *testing.T) {
 	t.Parallel()

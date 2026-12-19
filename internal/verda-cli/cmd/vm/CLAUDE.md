@@ -6,6 +6,8 @@
 - Files:
   - `vm.go` -- Parent command, registers subcommands and shortcuts
   - `create.go` -- Create command, flags, `createOptions` struct, request building, validation
+  - `launch_security.go` -- Confidential-compute launch inputs: `--host-data-file`, `--id-block-file`, `--id-auth-file`, `--author-key-enabled`, `--expected-launch-digest` (SEV-SNP) and `--mr-config-id-file`, `--mr-owner-file`, `--mr-owner-config-file` (TDX); raw POST of the extended create body
+  - `snp_identity.go` -- Local SEV-SNP ID block checks (P-384 signatures, policy warning, optional reference digest) per AMD publication 56860
   - `wizard.go` -- 13 wizard step definitions, `WizardMode`, `RunTemplateWizard`, step Defaults
   - `wizard_cache.go` -- `apiCache`, `fetchLocations`, `loadAllLocations`/`loadAvailableLocations`, `ensurePricingCache`, pricing helpers, instance type utils
   - `wizard_subflows.go` -- SSH key, startup script, storage interactive sub-flows
@@ -118,6 +120,11 @@ startup-script -> hostname -> description -> confirm-deploy
 - **Agent mode never waits by default**: `--wait`'s default is locked in at flag registration, before `--agent` is parsed (the factory is built during command-tree construction), so `runCreate` and the `vm action` agent branch apply the override at runtime: they return after issuance with `status: "accepted"` unless `--wait` was passed explicitly, in which case they poll via `cmdutil.PollInstanceStatus` and report `completed` (a failed transition is an error). MCP `vm_action` shares this accepted/completed contract.
 - **Delete volume semantics are explicit, never nil**: interactive single delete, agent single delete, and batch delete all pass an explicit `[]string{}` when no volumes should die — nil `volume_ids` invokes the API default of deleting the OS volume, contradicting the "unselected keeps billing" warning. Agent single delete mirrors batch exactly: `--yes` required, volumes only with `--with-volumes`, batch-shaped JSON output.
 - **Template name resolution warnings**: `resolveSSHKeyNames` and `resolveStartupScriptName` now return warnings instead of silently swallowing errors.
+- **Launch files are read in `forRequest`, not at flag parsing**: flags only store paths, so a missing or wrong-size file is a `UsageError` (agent `VALIDATION_ERROR`, exit 2) like every other launch check. Sizes are exact: 32 (host data), 96 (ID block), 4096 (ID auth), 48 (each TDX MR).
+- **Launch security bypasses the SDK's typed Create**: the SDK has no `launch_security` yet, so `createInstanceRequest.create` posts the extended body through `client.NewRequest` and replays the SDK defaults (`Validate`, empty location → FIN-03, nil `ssh_key_ids` → `[]`). Drop the raw POST once the SDK gains the field. A plain-text ID response is followed by `GetByID`; if that read fails the error carries the new instance ID because the VM already exists and bills.
+- **Guest policy is a warning, not an error**: `knownSNPPolicy` (0x30000) is what Provision launches with today; a different policy in the ID block prints a warning and the API/firmware make the final call, so a backend policy change never strands released CLIs.
+- **No vendor check against `--instance-type`**: instance type names do not encode the CPU vendor reliably, so the CLI sends what it was given and the API answers 400 for non-CC types and for SNP files on a TDX type (or the reverse).
+- **Launch blobs are redacted in `--debug`**: `sensitiveJSONFieldRe` in `cmd/util/factory.go` covers `host_data`, `id_block`, `id_auth`, `mr_config_id`, `mr_owner`, `mr_owner_config`.
 
 ## Relationships
 

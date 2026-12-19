@@ -6,7 +6,7 @@ Parent command for creating and managing Verda Cloud VM instances (GPU and CPU).
 
 | Command | Description | Key Flags |
 |---------|-------------|-----------|
-| `verda vm create` | Create a VM instance | `--kind`, `--instance-type`, `--os`, `--hostname`, `--location`, `--is-spot`, `--contract`, `--ssh-key`, `--os-volume-size`, `--storage-size`, `--volume`, `--existing-volume`, `--startup-script`, `--coupon`, `--description`, `--pricing`, `--from` |
+| `verda vm create` | Create a VM instance | `--kind`, `--instance-type`, `--os`, `--hostname`, `--location`, `--is-spot`, `--contract`, `--ssh-key`, `--os-volume-size`, `--storage-size`, `--volume`, `--existing-volume`, `--startup-script`, `--coupon`, `--description`, `--pricing`, `--from`, `--host-data-file`, `--id-block-file`, `--id-auth-file`, `--author-key-enabled`, `--expected-launch-digest`, `--mr-config-id-file`, `--mr-owner-file`, `--mr-owner-config-file` |
 | `verda vm list` | List VM instances | `--status`, `--location` |
 | `verda vm describe` | Show instance details | _(positional ID or interactive picker)_ |
 | `verda vm availability` | Show instance type pricing + availability | `--location`, `--type`, `--kind`, `--spot` |
@@ -70,6 +70,34 @@ verda vm create \
   --existing-volume vol_abc123 \
   --volume data:500:NVMe:FIN-03:move_to_trash --is-spot
 ```
+
+# Confidential VM with customer launch inputs (AMD SEV-SNP); files hold raw bytes of the exact size
+verda vm create \
+  --instance-type 8B300.240V.CC \
+  --os ubuntu-24.04 \
+  --hostname cc-vm \
+  --host-data-file host-data.bin \
+  --id-block-file id-block.bin \
+  --id-auth-file id-auth.bin \
+  --author-key-enabled
+
+# Intel TDX instance types take the three MR files instead
+verda vm create --from tdx-vm --mr-config-id-file mrconfigid.bin --mr-owner-file mrowner.bin --mr-owner-config-file mrownerconfig.bin
+```
+
+### Launch security files
+
+Confidential-compute instance types only; the API rejects them for other types and for the wrong vendor.
+
+| Flag | Bytes | Meaning |
+|------|-------|---------|
+| `--host-data-file` | 32 | SEV-SNP HOST_DATA, copied unchanged into every attestation report |
+| `--id-block-file` + `--id-auth-file` | 96 + 4096 | SEV-SNP ID block (expected launch digest, policy, family/image id) and the signatures and keys over it; the firmware refuses a launch that does not match |
+| `--author-key-enabled` | — | Also verify the author key signature carried in the ID auth block |
+| `--expected-launch-digest` | 96 hex | Local check that the ID block's launch digest equals a digest you computed yourself |
+| `--mr-config-id-file`, `--mr-owner-file`, `--mr-owner-config-file` | 48 each | Intel TDX MRCONFIGID / MROWNER / MROWNERCONFIG, reflected in the TD report |
+
+The CLI checks the ID block signature (and author signature) locally and warns when the block's guest policy differs from the policy Verda currently launches with. The file contents never appear in `--debug` output.
 
 ### List
 
