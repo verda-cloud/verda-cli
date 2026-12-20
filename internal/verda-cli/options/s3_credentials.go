@@ -19,8 +19,10 @@ type S3Credentials struct {
 }
 
 // HasCredentials returns true if the minimum required S3 credentials are set.
+// Only the keys are required: endpoint and region fall back to defaults in
+// the S3 client.
 func (c *S3Credentials) HasCredentials() bool {
-	return c.AccessKey != "" && c.SecretKey != "" && c.Endpoint != ""
+	return c.AccessKey != "" && c.SecretKey != ""
 }
 
 // LoadS3CredentialsForProfile loads S3 credentials for a specific profile.

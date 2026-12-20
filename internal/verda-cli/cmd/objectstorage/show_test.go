@@ -87,25 +87,55 @@ verda_s3_region = eu-north-1
 	}
 }
 
-// TestShow_PartialMissingEndpoint exercises the HasCredentials()==false branch
-// and valueOrDash: with no endpoint/region set, both render as "-" and a
-// "Missing" hint is printed to stderr.
-func TestShow_PartialMissingEndpoint(t *testing.T) {
-	// no t.Parallel
+// Keys alone are a complete setup: endpoint and region fall back to the same
+// defaults the S3 client uses, so show must not report them as missing.
+func TestShow_KeysOnlyUsesDefaults(t *testing.T) {
+	// no t.Parallel: t.Setenv. Empty env counts as unset, so ambient
+	// VERDA_S3_* cannot fill in the values under test.
+	t.Setenv("VERDA_S3_ENDPOINT", "")
+	t.Setenv("VERDA_S3_REGION", "")
 	path := writeCredsFile(t, `[default]
 verda_s3_access_key = AKIA123
 verda_s3_secret_key = secret456
 `)
 	stdout, stderr := runShow(t, path)
 
-	if !strings.Contains(stdout, "endpoint:          -") {
-		t.Errorf("expected endpoint rendered as '-' (valueOrDash):\n%s", stdout)
+	if want := "endpoint:          " + DefaultEndpoint + " (default)"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout missing %q:\n%s", want, stdout)
 	}
-	if !strings.Contains(stdout, "region:            -") {
-		t.Errorf("expected region rendered as '-' (valueOrDash):\n%s", stdout)
+	if want := "region:            " + defaultRegion + " (default)"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout missing %q:\n%s", want, stdout)
 	}
-	if !strings.Contains(stderr, "Missing") || !strings.Contains(stderr, "endpoint") {
-		t.Errorf("expected a 'Missing: endpoint' hint on stderr:\n%s", stderr)
+	if strings.Contains(stderr, "Missing") {
+		t.Errorf("did not expect a 'Missing' warning when only endpoint/region are unset:\n%s", stderr)
+	}
+}
+
+// A missing secret key is still reported.
+func TestShow_PartialMissingSecret(t *testing.T) {
+	// no t.Parallel: t.Setenv.
+	t.Setenv("VERDA_S3_SECRET_KEY", "")
+	path := writeCredsFile(t, `[default]
+verda_s3_access_key = AKIA123
+`)
+	_, stderr := runShow(t, path)
+
+	if !strings.Contains(stderr, "Missing: secret key") {
+		t.Errorf("expected a 'Missing: secret key' hint on stderr:\n%s", stderr)
+	}
+}
+
+// A missing access key is still reported.
+func TestShow_PartialMissingAccessKey(t *testing.T) {
+	// no t.Parallel: t.Setenv.
+	t.Setenv("VERDA_S3_ACCESS_KEY", "")
+	path := writeCredsFile(t, `[default]
+verda_s3_secret_key = secret456
+`)
+	_, stderr := runShow(t, path)
+
+	if !strings.Contains(stderr, "Missing: access key") {
+		t.Errorf("expected a 'Missing: access key' hint on stderr:\n%s", stderr)
 	}
 }
 

@@ -24,7 +24,7 @@ Loaded by `options.ResolveS3Credentials` (file + env), then flags applied in
 1. Per-invocation flag overrides: `--endpoint`, `--access-key`, `--secret-key`, `--region`
 2. `VERDA_S3_ACCESS_KEY` / `_SECRET_KEY` / `_ENDPOINT` / `_REGION` / `_AUTH_MODE`
 3. `~/.verda/credentials` profile, keys prefixed `verda_s3_`
-4. `DefaultEndpoint` fallback for endpoint only (host/region are required via flag or profile)
+4. Defaults when unset: `DefaultEndpoint` for endpoint, `defaultRegion` for region
 5. `verda_s3_auth_mode`: `credentials` (implemented), `api` (stub -- not yet implemented)
 
 The env overlay is **per field**, not wholesale: `VERDA_S3_ENDPOINT` alone
@@ -32,8 +32,9 @@ overrides the endpoint and keeps the profile's keys. An empty or whitespace-only
 variable counts as unset, so `export VERDA_S3_REGION=` cannot blank a good
 profile. A complete env set needs no credentials file at all — that is the CI
 case, and `loadCredsFromFactory` even tolerates an unresolvable file path (no
-`HOME`) when env alone is complete. `HasCredentials()` (access key + secret +
-endpoint) still gates, so a partial env fails loudly instead of half-overriding.
+`HOME`) when env alone is complete. `HasCredentials()` (access key + secret;
+endpoint and region default) still gates, so a missing key or secret fails
+loudly with the "run configure" hint.
 
 `show` uses the same resolver and prints an `env_overrides:` line naming the
 variables in play (**names only, never values**) — without it, `show` would

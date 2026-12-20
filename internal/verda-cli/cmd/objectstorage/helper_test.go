@@ -139,6 +139,30 @@ func TestLoadCredsFromFactoryHonorsEnvWithoutFile(t *testing.T) {
 	}
 }
 
+// The README's CI example exports only the two keys; endpoint and region must
+// default instead of failing as "no S3 credentials".
+func TestLoadCredsFromFactoryKeysOnlyEnvWithoutFile(t *testing.T) {
+	t.Setenv("VERDA_PROFILE", "default")
+	t.Setenv("VERDA_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "absent"))
+	t.Setenv("VERDA_S3_ACCESS_KEY", "REPLACE_ME_ENV_KEY")
+	t.Setenv("VERDA_S3_SECRET_KEY", "REPLACE_ME_ENV_SECRET")
+	t.Setenv("VERDA_S3_ENDPOINT", "") // empty = unset; shields from ambient env
+
+	creds, err := loadCredsFromFactory(s3TestFactory())
+	if err != nil {
+		t.Fatalf("loadCredsFromFactory: %v", err)
+	}
+	if !creds.HasCredentials() {
+		t.Fatalf("HasCredentials() = false; env key pair was ignored: %+v", redactedCreds(creds))
+	}
+	if _, err := NewClient(context.Background(), creds, creds.AuthMode, ClientOverrides{}); err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if got := resolveEndpoint(creds, ""); got != DefaultEndpoint {
+		t.Errorf("resolveEndpoint = %q, want %q", got, DefaultEndpoint)
+	}
+}
+
 // The decided semantics: per-field merge, env above file. One env var must not
 // discard the rest of a working profile.
 func TestLoadCredsFromFactoryEnvOverridesFilePerField(t *testing.T) {

@@ -77,8 +77,8 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 
 			_, _ = fmt.Fprintf(ioStreams.Out, "access_key_loaded: %t\n", creds.AccessKey != "")
 			_, _ = fmt.Fprintf(ioStreams.Out, "secret_key_loaded: %t\n", creds.SecretKey != "")
-			_, _ = fmt.Fprintf(ioStreams.Out, "endpoint:          %s\n", valueOrDash(creds.Endpoint))
-			_, _ = fmt.Fprintf(ioStreams.Out, "region:            %s\n", valueOrDash(creds.Region))
+			_, _ = fmt.Fprintf(ioStreams.Out, "endpoint:          %s\n", valueOrDefault(creds.Endpoint, DefaultEndpoint))
+			_, _ = fmt.Fprintf(ioStreams.Out, "region:            %s\n", valueOrDefault(creds.Region, defaultRegion))
 
 			if !creds.HasCredentials() {
 				_, _ = fmt.Fprintln(ioStreams.ErrOut)
@@ -88,9 +88,6 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 				}
 				if creds.SecretKey == "" {
 					missing = append(missing, "secret key")
-				}
-				if creds.Endpoint == "" {
-					missing = append(missing, "endpoint")
 				}
 				_, _ = fmt.Fprintf(ioStreams.ErrOut, "Missing: %s\n", strings.Join(missing, ", "))
 				_, _ = fmt.Fprintf(ioStreams.ErrOut, "Run 'verda object-storage configure' to complete setup.\n")
@@ -107,9 +104,11 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 	return cmd
 }
 
-func valueOrDash(s string) string {
+// valueOrDefault renders a configured value, or the fallback the S3 client
+// uses when it is unset.
+func valueOrDefault(s, def string) string {
 	if s == "" {
-		return "-"
+		return def + " (default)"
 	}
 	return s
 }
