@@ -56,6 +56,10 @@ and `--agent` runs fail with `AGENT_NOT_READY`, dry-run included.
 Claude Code starts with `claude-verda`, a `#!/bin/sh` wrapper running
 `claude --settings ~/.verda/agents/claude-code.json`; `~/.local/bin` is where
 Claude Code's installer puts `claude`, and setup warns when it is not on PATH.
+It starts in Manual mode (`permissions.defaultMode: "default"` in that file):
+from 2027-02-16 Claude Code's auto mode needs Anthropic's server-side safety
+check, which Verda models can't give. `claude-verda --permission-mode <mode>`
+picks another mode for one session.
 The codex alias goes in one marked block in `~/.zshrc` (`$ZDOTDIR`) or, for
 bash, `~/.bashrc` (macOS without `~/.bashrc`: `~/.bash_profile`); other shells
 get the line printed.
