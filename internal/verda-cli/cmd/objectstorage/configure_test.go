@@ -86,6 +86,38 @@ func TestConfigureFlagMode_DefaultsEndpointAndRegion(t *testing.T) {
 	}
 }
 
+// A sole named profile holds the API keys every other command auto-detects.
+// Writing S3 keys to a new [default] beside it would make the CLI prefer
+// [default] and lose those API keys.
+func TestConfigureFlagMode_WritesToSoleNamedProfile(t *testing.T) {
+	// No t.Parallel: t.Setenv.
+	withTempVerdaHome(t)
+	t.Setenv("VERDA_PROFILE", "")
+	path := filepath.Join(t.TempDir(), "credentials")
+	if err := os.WriteFile(path, []byte("[kompassi]\nverda_client_id = REPLACE_ME_ID\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VERDA_SHARED_CREDENTIALS_FILE", path)
+
+	out := &bytes.Buffer{}
+	cmd := NewCmdConfigure(cmdutil.NewTestFactory(nil), cmdutil.IOStreams{Out: out, ErrOut: &bytes.Buffer{}})
+	cmd.SetArgs([]string{"--access-key", "REPLACE_ME_KEY", "--secret-key", "REPLACE_ME_SECRET"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("configure: %v", err)
+	}
+
+	cfg, err := ini.Load(path)
+	if err != nil {
+		t.Fatalf("load credentials: %v", err)
+	}
+	if got := cfg.Section("kompassi").Key("verda_s3_access_key").String(); got != "REPLACE_ME_KEY" {
+		t.Errorf("[kompassi] verda_s3_access_key = %q, want the configured key\noutput: %s", got, out)
+	}
+	if cfg.HasSection("default") {
+		t.Errorf("configure created a [default] section beside the sole profile\noutput: %s", out)
+	}
+}
+
 func TestResolveCredentialsFileUsesEnv(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credentials")
 	t.Setenv("VERDA_SHARED_CREDENTIALS_FILE", path)

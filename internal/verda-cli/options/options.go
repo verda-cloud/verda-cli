@@ -255,6 +255,15 @@ func ActiveProfile(flagProfile string) string {
 	return viper.GetString("auth.profile")
 }
 
+// ResolveProfile: ActiveProfile, else the auto-detect Complete applies, so commands
+// that skip Complete read the same profile as the rest of the CLI. Never empty.
+func ResolveProfile(flagProfile, credentialsFile string) string {
+	if p := ActiveProfile(flagProfile); p != "" {
+		return p
+	}
+	return resolveDefaultProfile(credentialsFile)
+}
+
 // resolveDefaultProfile picks the best profile when none is explicitly set.
 // It prefers "default" if it exists, otherwise uses the sole profile if there
 // is exactly one, and falls back to "default" as a last resort.

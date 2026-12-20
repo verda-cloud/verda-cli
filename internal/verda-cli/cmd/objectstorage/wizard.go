@@ -88,10 +88,9 @@ func configureStepProfile(opts *configureOptions) wizard.Step {
 			return profileChoices(path), nil
 		},
 		Default: func(_ map[string]any) any {
-			if p := options.ActiveProfile(""); p != "" {
-				return p
-			}
-			return defaultProfileName
+			// The Loader reports a path error; "" here resolves to "default".
+			path, _ := resolveCredentialsFile(opts.CredentialsFile)
+			return options.ResolveProfile("", path)
 		},
 		// Sentinel ("create new") leaves opts.Profile alone; the new-name step
 		// sets it. Picking an existing profile sets it directly.

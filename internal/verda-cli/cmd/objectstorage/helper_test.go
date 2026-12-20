@@ -89,6 +89,27 @@ func TestLoadCredsFromFactoryFallsBackToDefaultProfile(t *testing.T) {
 	}
 }
 
+// A credentials file holding one profile that is not named "default" is what
+// `verda auth login --profile X` leaves behind; `configure` saves S3 keys there
+// and every other command auto-detects it.
+func TestLoadCredsFromFactoryUsesSoleNamedProfile(t *testing.T) {
+	// No t.Parallel: t.Setenv.
+	t.Setenv("VERDA_PROFILE", "")
+	clearS3Env(t)
+	t.Setenv("VERDA_SHARED_CREDENTIALS_FILE", writeS3Profile(t, "[kompassi]\n"+
+		"verda_s3_access_key = REPLACE_ME_FILE_KEY\n"+
+		"verda_s3_secret_key = REPLACE_ME_FILE_SECRET\n"+
+		"verda_s3_endpoint   = https://example.invalid\n"))
+
+	creds, err := loadCredsFromFactory(s3TestFactory())
+	if err != nil {
+		t.Fatalf("loadCredsFromFactory: %v", err)
+	}
+	if !creds.HasCredentials() || creds.AccessKey != "REPLACE_ME_FILE_KEY" {
+		t.Fatalf("sole profile [kompassi] was not used: %+v", redactedCreds(creds))
+	}
+}
+
 // s3TestFactory is the shape every S3 command sees in production: S3 commands
 // are in skipCredentialResolution, so AuthOptions.Profile is never resolved.
 func s3TestFactory() *cmdutil.TestFactory {
@@ -96,6 +117,14 @@ func s3TestFactory() *cmdutil.TestFactory {
 		OptionsOverride: &options.Options{
 			AuthOptions: &options.AuthOptions{},
 		},
+	}
+}
+
+// clearS3Env keeps an exported VERDA_S3_* from overlaying the file under test.
+func clearS3Env(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"VERDA_S3_ACCESS_KEY", "VERDA_S3_SECRET_KEY", "VERDA_S3_ENDPOINT", "VERDA_S3_REGION", "VERDA_S3_AUTH_MODE"} {
+		t.Setenv(name, "")
 	}
 }
 

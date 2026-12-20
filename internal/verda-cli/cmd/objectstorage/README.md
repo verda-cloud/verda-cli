@@ -288,7 +288,7 @@ Business logic:
 
 Wizard flow (`configure`):
 
-1. Profile — **pick an existing profile** (each tagged "S3 configured" / "no S3 credentials yet") **or "+ Create new profile…"**. The selection defaults to the active profile (`--auth.profile` / `VERDA_PROFILE` / `verda auth use`).
+1. Profile — **pick an existing profile** (each tagged "S3 configured" / "no S3 credentials yet") **or "+ Create new profile…"**. The selection defaults to the profile the read commands resolve: `VERDA_PROFILE`, then `verda auth use`, then `[default]` if it exists, else the only profile in the file.
 2. New profile name — only when "Create new" was chosen.
 3. S3 access key ID
 4. S3 secret access key (password prompt)
@@ -297,4 +297,4 @@ Wizard flow (`configure`):
 
 Steps are skipped individually when the corresponding flag is already set — so `verda object-storage configure --access-key X --endpoint Y` only prompts for the secret and region, and `--profile staging` skips the profile picker entirely (targeting `[staging]`).
 
-> Note: `configure` writes to the profile you pick/name here; it does **not** auto-follow the active profile the way the read commands (`ls`/`cp`/…) do. The picker defaulting to the active profile keeps the two aligned, but if you create credentials for a non-active profile, select it on the read commands with `--auth.profile <name>` / `VERDA_PROFILE`, or `verda auth use <name>` to switch.
+> Note: without `--profile` and without the wizard (`configure --access-key X --secret-key Y`), `configure` writes to that same resolved profile, so it saves where `ls`/`cp`/… will read. It never creates a `[default]` beside a sole named profile: that would make every API command prefer `[default]` and lose its credentials. To store keys under another profile, pass `--profile <name>`, then select it on the read commands with `--auth.profile <name>` / `VERDA_PROFILE`, or `verda auth use <name>`.

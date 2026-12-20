@@ -52,25 +52,21 @@ func buildClientDefault(ctx context.Context, f cmdutil.Factory, ov ClientOverrid
 // the "no S3 credentials configured" friendly error.
 //
 // S3 commands are exempt from Options.Complete() (see cmd.go skipCredentialResolution),
-// so AuthOptions.Profile is not auto-resolved. options.ActiveProfile honors the
-// --auth.profile flag, VERDA_PROFILE, and the `verda auth use` config setting;
-// only when none is set do we fall back to defaultProfileName ("[default]", the
-// section `verda object-storage configure` writes).
+// so AuthOptions.Profile is not auto-resolved. options.ResolveProfile honors the
+// --auth.profile flag, VERDA_PROFILE, and the `verda auth use` config setting,
+// then auto-detects from the credentials file like every other command.
 func loadCredsFromFactory(f cmdutil.Factory) (*options.S3Credentials, error) {
-	profile := options.ActiveProfile(f.Options().AuthOptions.Profile)
-	if profile == "" {
-		profile = defaultProfileName
-	}
+	flagProfile := f.Options().AuthOptions.Profile
 	path, err := resolveCredentialsFile("")
 	if err != nil {
 		// No file path to resolve (e.g. no HOME in a container) — VERDA_S3_* may
 		// still carry a complete set on its own.
-		if creds, _, envErr := options.ResolveS3Credentials("", profile); envErr == nil {
+		if creds, _, envErr := options.ResolveS3Credentials("", options.ResolveProfile(flagProfile, "")); envErr == nil {
 			return creds, nil
 		}
 		return nil, err
 	}
-	creds, _, err := options.ResolveS3Credentials(path, profile)
+	creds, _, err := options.ResolveS3Credentials(path, options.ResolveProfile(flagProfile, path))
 	if err != nil {
 		return &options.S3Credentials{}, nil //nolint:nilerr // intentional: missing creds → empty struct so NewClient surfaces the "verda object-storage configure" hint
 	}

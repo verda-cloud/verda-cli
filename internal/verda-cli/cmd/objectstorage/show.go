@@ -51,10 +51,7 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			}
 
 			if profile == "" {
-				profile = options.ActiveProfile(f.Options().AuthOptions.Profile)
-			}
-			if profile == "" {
-				profile = "default"
+				profile = options.ResolveProfile(f.Options().AuthOptions.Profile, path)
 			}
 
 			// Same resolver the transfer commands use, or show would report
