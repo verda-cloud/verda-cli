@@ -413,8 +413,15 @@ func buildVolumeActions(prompter tui.Prompter, vol *verda.Volume, opts *actionOp
 		},
 		Execute: func(ctx context.Context, c *verda.Client, v *verda.Volume) error {
 			id, err := c.Volumes.CloneVolume(ctx, v.ID, verda.VolumeCloneRequest{Name: cloneName})
+			if err != nil {
+				return err
+			}
+			// The SDK returns "" with no error on an empty body; --wait would then poll the source.
+			if id == "" {
+				return errors.New("clone accepted but the API returned no clone ID")
+			}
 			*cloneID = id
-			return err
+			return nil
 		},
 	}, volumeAction{
 		Name:       verda.VolumeActionDelete,
