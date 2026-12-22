@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -53,19 +54,24 @@ func WriteStructured(w io.Writer, format string, data any) (bool, error) {
 	}
 }
 
-// DisplayEndpoint keeps embedded credentials and signed query parameters out of status output.
+// DisplayEndpoint omits userinfo, paths, queries and fragments that may carry secrets.
 func DisplayEndpoint(raw string) string {
 	if raw == "" {
 		return ""
 	}
+	if !strings.Contains(raw, "://") && !strings.HasPrefix(raw, "//") {
+		raw = "//" + raw
+	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+	if err != nil || u.Hostname() == "" {
 		return "[redacted]"
 	}
-	u.User = nil
-	u.RawQuery = ""
-	u.ForceQuery = false
-	u.Fragment = ""
-	u.RawFragment = ""
-	return u.String()
+	switch u.Scheme {
+	case "":
+		return u.Host
+	case "https", "http":
+		return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+	default:
+		return "[redacted]"
+	}
 }

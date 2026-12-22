@@ -126,6 +126,12 @@ func NewRootCommand(ioStreams cmdutil.IOStreams) (*cobra.Command, *clioptions.Op
 		initConfig(viper.GetString(clioptions.FlagConfig))
 	})
 
+	// Cobra parses flags before running initialization hooks.
+	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		initConfig(viper.GetString(clioptions.FlagConfig))
+		return err
+	})
+
 	f := cmdutil.NewFactory(opts, ioStreams)
 
 	resourceCmds := []*cobra.Command{

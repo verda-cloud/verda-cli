@@ -36,6 +36,7 @@ func main() {
 	// classified message as plain text for humans.
 	ae := cmdutil.ClassifyError(err)
 
+	cmd.ResolveErrorMode(executed, opts, os.Args[1:])
 	if opts.Agent || cmdutil.IsAgentError(err) {
 		if opts.Agent {
 			addRecoveryHint(executed.CommandPath(), ae)
@@ -83,19 +84,21 @@ func recoveryHint(path, code string) string {
 	switch code {
 	case "CONFIRMATION_REQUIRED":
 		return "Ask the user to confirm this action before retrying with --yes."
-	case "INTERACTIVE_PROMPT_BLOCKED", "MISSING_REQUIRED_FLAGS", "VALIDATION_ERROR":
+	case "INTERACTIVE_PROMPT_BLOCKED", "MISSING_REQUIRED_FLAGS":
 		return "Check '" + path + " --help' for the required arguments and flags."
+	case "VALIDATION_ERROR":
+		return "Check the reported constraint and current resource state before retrying."
 	case "AUTH_ERROR":
 		switch {
 		case strings.HasPrefix(path, "verda object-storage "):
-			return "Check the selected S3 profile with 'verda --agent object-storage show'."
+			return "Check the selected S3 profile with 'verda --agent object-storage show' using the same --profile if specified."
 		case strings.HasPrefix(path, "verda registry "):
-			return "Check the selected registry profile with 'verda --agent registry show'."
+			return "Check the selected registry profile with 'verda --agent registry show' using the same --profile if specified."
 		default:
 			return "Check the active profile with 'verda --agent auth show' and ask the user to verify its permissions."
 		}
 	case "NOT_FOUND":
-		return "List resources in the selected profile and verify the resource ID."
+		return "Check the selected profile and filters for matching resources."
 	case "INSUFFICIENT_BALANCE":
 		return "Check 'verda --agent cost balance' and ask the user to review available funds."
 	case "SSH_KEY_REQUIRED":

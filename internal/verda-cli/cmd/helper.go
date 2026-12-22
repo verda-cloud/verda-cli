@@ -48,3 +48,12 @@ func initConfig(cfgFile string) {
 
 	_ = viper.ReadInConfig()
 }
+
+// ResolveErrorMode handles unknown commands before Cobra parses flags or loads config.
+func ResolveErrorMode(executed *cobra.Command, opts *options.Options, args []string) {
+	if !executed.Flags().Parsed() {
+		_ = executed.Root().ParseFlags(args)
+		initConfig(opts.Config)
+	}
+	opts.ResolveAgentMode()
+}

@@ -158,8 +158,9 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 		opts.Location = location
 	}
 
+	monthlyPerGB := vtMap[opts.Type].Price.PricePerMonthPerGB
 	if !f.AgentMode() {
-		printVolumeSummary(ioStreams, opts, vtMap[opts.Type].Price.PricePerMonthPerGB)
+		printVolumeSummary(ioStreams, opts, monthlyPerGB)
 	}
 
 	if !opts.Yes {
@@ -221,13 +222,15 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	}
 
 	result := map[string]any{
-		"action":   "create",
-		"id":       volID,
-		"name":     opts.Name,
-		"size_gb":  opts.Size,
-		"type":     opts.Type,
-		"location": opts.Location,
-		"status":   "created",
+		"action":        "create",
+		"id":            volID,
+		"name":          opts.Name,
+		"size_gb":       opts.Size,
+		"type":          opts.Type,
+		"location":      opts.Location,
+		"status":        "created",
+		"hourly_price":  cmdutil.VolumeHourlyPrice(monthlyPerGB, opts.Size),
+		"monthly_price": cmdutil.VolumeMonthlyPrice(monthlyPerGB, opts.Size),
 	}
 	_, err = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
 	return err

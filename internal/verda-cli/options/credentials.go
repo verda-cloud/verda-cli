@@ -110,6 +110,10 @@ func loadSharedCredentials(path, profile string) (*SharedCredentials, error) {
 	return creds, nil
 }
 
+type ProfileNotFoundError struct{ message string }
+
+func (e *ProfileNotFoundError) Error() string { return e.message }
+
 // profileNotFoundError builds a helpful error listing available profiles.
 func profileNotFoundError(cfg *ini.File, profile, path string) error {
 	var available []string
@@ -126,7 +130,7 @@ func profileNotFoundError(cfg *ini.File, profile, path string) error {
 	} else {
 		msg += "\n  no profiles found — run 'verda auth login' to set up credentials"
 	}
-	return fmt.Errorf("%s", msg)
+	return &ProfileNotFoundError{message: msg}
 }
 
 // WriteInferenceKeyToProfile stores the inference API key in [profile],

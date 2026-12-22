@@ -15,7 +15,9 @@
 package objectstorage
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -60,7 +62,18 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 			// Same resolver the transfer commands use, or show would report
 			// "not configured" for an env-only setup that `ls` handles fine.
 			creds, envApplied, err := options.ResolveS3Credentials(path, profile)
-			creds.Endpoint = cmdutil.DisplayEndpoint(creds.Endpoint)
+			_, missingProfile := errors.AsType[*options.ProfileNotFoundError](err)
+			if err != nil && !missingProfile && !errors.Is(err, os.ErrNotExist) {
+				// INI parser errors can include the offending line, including secrets.
+				const msg = "cannot read S3 credentials, check file permissions and INI format"
+				if !f.AgentMode() {
+					return errors.New(msg)
+				}
+				ae := cmdutil.NewAuthError(msg)
+				ae.Details = map[string]any{"hint": "Check the credentials file permissions and INI format before retrying."}
+				return ae
+			}
+			endpoint := cmdutil.DisplayEndpoint(creds.Endpoint)
 
 			payload := map[string]any{
 				"profile":           profile,
@@ -69,8 +82,8 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 				"env_overrides":     append([]string{}, envApplied...),
 				"access_key_loaded": creds.AccessKey != "",
 				"secret_key_loaded": creds.SecretKey != "",
-				"endpoint":          resolveEndpoint(creds, ""),
-				"region":            firstNonEmpty(creds.Region, defaultRegion),
+				"endpoint":          endpoint,
+				"region":            creds.Region,
 			}
 			if wrote, werr := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), payload); wrote {
 				return werr
@@ -92,7 +105,7 @@ func NewCmdShow(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 
 			_, _ = fmt.Fprintf(ioStreams.Out, "access_key_loaded: %t\n", creds.AccessKey != "")
 			_, _ = fmt.Fprintf(ioStreams.Out, "secret_key_loaded: %t\n", creds.SecretKey != "")
-			_, _ = fmt.Fprintf(ioStreams.Out, "endpoint:          %s\n", valueOrDash(creds.Endpoint))
+			_, _ = fmt.Fprintf(ioStreams.Out, "endpoint:          %s\n", valueOrDash(endpoint))
 			_, _ = fmt.Fprintf(ioStreams.Out, "region:            %s\n", valueOrDash(creds.Region))
 
 			if !creds.HasCredentials() {
