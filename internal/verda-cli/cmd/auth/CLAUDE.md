@@ -12,7 +12,7 @@
   - `path.go` -- Helpers: `resolveCredentialsFile`, `defaultConfigFilePath`
   - `auth_test.go` -- Tests for `writeActiveProfile`, `resolveCredentialsFile`
   - `wizard_test.go` -- Wizard flow tests with mock prompter
-  - `login_test.go` -- Flag-driven write path: new/named profile, merge, re-auth overwrite, 0600, flag-over-env
+  - `login_test.go` -- Flag, stdin, and agent login tests covering new/named profile, merge, re-auth overwrite, 0600, flag-over-env
 
 ## Domain-Specific Logic
 - `login` / `use` resolve the credentials file with `resolveCredentialsFile`: own `--credentials-file` > `VERDA_SHARED_CREDENTIALS_FILE` > `options.DefaultCredentialsFilePath()`. They ignore `--auth.credentials-file`, `VERDA_AUTH_CREDENTIALS_FILE` and config.yaml, unlike `show` and every other command (`Options.Complete`). The `auth` Long help states both orders.
@@ -23,7 +23,7 @@
 - `use` validates the target profile exists in the credentials file before switching
 
 ## Gotchas & Edge Cases
-- The wizard requires a terminal and table output, with a missing client ID or secret. Agent mode and `--client-secret-stdin` never start it.
+- When a client ID or secret is missing, the wizard requires terminals on stdin and stderr regardless of output format. Agent mode and `--client-secret-stdin` never start it.
 - `--client-secret-stdin` requires `--client-id` and rejects `--client-secret` before reading a pipe or redirected file.
 - After the wizard runs, there is a second validation gate -- if client-id or client-secret is still empty (e.g., user cancelled the wizard), the command returns a usage error.
 - `wizard.PasswordPrompt` is used for client-secret (masked input), while other fields use `wizard.TextInputPrompt`.

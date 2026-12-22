@@ -59,7 +59,7 @@ It never prompts. Combining it with `--client-secret` is an error. The input
 must contain one nonempty secret and fit within 64 KiB including line endings.
 Agent mode returns only `profile` and `credentials_file` in JSON on success.
 
-On a terminal with table output, `login` starts the wizard when a client ID or secret is missing and `--client-secret-stdin` is absent. The wizard prompts for all four fields in order: profile, base-url, client-id, client-secret. Fields already set via flags are skipped by the wizard (the `IsSet` callback controls this).
+Outside agent mode, with stdin and stderr attached to terminals, `login` starts the wizard when a client ID or secret is missing and `--client-secret-stdin` is absent. The wizard runs on stderr for every output format and prompts for four fields in order: profile, base-url, client-id, client-secret. Fields already set via flags are skipped by the wizard (the `IsSet` callback controls this).
 
 `use` and `show` are always non-interactive.
 

@@ -182,8 +182,7 @@ func resolveLoginInput(cmd *cobra.Command, f cmdutil.Factory, streams cmdutil.IO
 		}
 		return cmdutil.NewMissingFlagsError(missing)
 	}
-	if opts.ClientSecretStdin || f.OutputFormat() != options.OutputTable || !term.IsTerminal(os.Stdin.Fd()) ||
-		!cmdutil.IsStdoutTerminal() || !cmdutil.IsStderrTerminal() {
+	if opts.ClientSecretStdin || !term.IsTerminal(os.Stdin.Fd()) || !cmdutil.IsStderrTerminal() {
 		return cmdutil.UsageErrorf(cmd, "provide --client-id and either --client-secret or --client-secret-stdin")
 	}
 	engine := wizard.NewEngine(f.Prompter(), f.Status(), wizard.WithOutput(streams.ErrOut))

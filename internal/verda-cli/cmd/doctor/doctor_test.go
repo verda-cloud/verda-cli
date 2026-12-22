@@ -79,3 +79,38 @@ func TestDoctorDoesNotClaimSuppliedTokenIsValid(t *testing.T) {
 		t.Fatalf("unexpected token diagnostics: %+v, %+v", cred, auth)
 	}
 }
+
+func TestDoctorBearerTokenRequiresClientCredentials(t *testing.T) {
+	opts := options.NewOptions()
+	opts.AuthOptions.BearerToken = "unverified"
+	f := cmdutil.NewFactory(opts, cmdutil.IOStreams{ErrOut: io.Discard})
+	for _, pair := range [][2]string{{}, {"id", ""}, {"", "secret"}} {
+		opts.AuthOptions.ClientID, opts.AuthOptions.ClientSecret = pair[0], pair[1]
+		cred := checkCredentials(f)
+		if cred.Status != "fail" || !strings.Contains(cred.Detail, "client ID and secret") || strings.Contains(cred.Detail, "unverified") {
+			t.Fatalf("unexpected token diagnostics: %+v", cred)
+		}
+	}
+}
+
+func TestDoctorProfileResolutionFailure(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "credentials")
+	t.Setenv("VERDA_HOME", dir)
+	t.Setenv("VERDA_SHARED_CREDENTIALS_FILE", path)
+	t.Setenv("VERDA_PROFILE", "prod")
+	t.Setenv("VERDA_CLIENT_ID", "env-id")
+	t.Setenv("VERDA_CLIENT_SECRET", "env-secret")
+	for _, contents := range []string{"[default]\n", "[prod]\nmalformed-secret\n"} {
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		opts := options.NewOptions()
+		opts.Complete()
+		f := cmdutil.NewFactory(opts, cmdutil.IOStreams{ErrOut: io.Discard})
+		cred := checkCredentials(f)
+		if cred.Status != "fail" || !strings.Contains(cred.Detail, "prod") || strings.Contains(cred.Detail, "secret") {
+			t.Fatal("expected a profile failure without leaking credentials")
+		}
+	}
+}

@@ -122,9 +122,14 @@ func runDoctor(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 func checkCredentials(f cmdutil.Factory) checkResult {
 	name := "Credentials found"
 
-	auth := f.Options().AuthOptions
-	if auth.BearerToken != "" {
-		return checkResult{Name: name, Status: "ok", Detail: "bearer token configured"}
+	opts := f.Options()
+	auth := opts.AuthOptions
+	if err := opts.Validate(); err != nil {
+		// INI parse errors can include the full line containing a secret.
+		return checkResult{Name: name, Status: "fail", Detail: fmt.Sprintf("invalid configuration, check profile %q, credentials file and global options", auth.Profile)}
+	}
+	if auth.BearerToken != "" && (auth.ClientID == "" || auth.ClientSecret == "") {
+		return checkResult{Name: name, Status: "fail", Detail: "a bearer token also requires a client ID and secret"}
 	}
 	if auth.ClientID != "" && auth.ClientSecret != "" {
 		return checkResult{Name: name, Status: "ok", Detail: "client ID and secret configured"}
