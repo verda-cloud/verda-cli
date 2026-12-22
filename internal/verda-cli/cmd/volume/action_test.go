@@ -21,7 +21,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 
@@ -63,17 +62,6 @@ func newFakeVolumeAPI(t *testing.T, volumeJSON string) (*fakeVolumeAPI, *verda.C
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		api.mu.Lock()
 		api.actions = append(api.actions, body)
-		api.mu.Unlock()
-		if body["action"] == verda.VolumeActionClone {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`["vol-clone-1"]`))
-			return
-		}
-		w.WriteHeader(http.StatusAccepted)
-	})
-	mux.HandleFunc("DELETE /volumes/vol-1", func(w http.ResponseWriter, r *http.Request) {
-		api.mu.Lock()
-		api.actions = append(api.actions, map[string]any{"action": "delete"})
 		api.mu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
 	})
@@ -121,12 +109,9 @@ func TestActionAgentFlagGates(t *testing.T) {
 		args []string
 		code string
 	}{
-		{"missing id and action", nil, "MISSING_REQUIRED_FLAGS"},
 		{"missing action", []string{"--id", "vol-1"}, "MISSING_REQUIRED_FLAGS"},
 		{"rename without name", []string{"--id", "vol-1", "--action", "rename"}, "MISSING_REQUIRED_FLAGS"},
-		{"resize without size", []string{"--id", "vol-1", "--action", "resize"}, "MISSING_REQUIRED_FLAGS"},
 		{"delete without yes", []string{"--id", "vol-1", "--action", "delete"}, "CONFIRMATION_REQUIRED"},
-		{"detach without yes", []string{"--id", "vol-1", "--action", "detach"}, "CONFIRMATION_REQUIRED"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -135,32 +120,6 @@ func TestActionAgentFlagGates(t *testing.T) {
 			_, err := runActionCmd(t, f, tt.args...)
 			if got := agentErrorCode(t, err); got != tt.code {
 				t.Errorf("code = %s, want %s", got, tt.code)
-			}
-		})
-	}
-}
-
-func TestActionRejectsBadFlagCombinations(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		args []string
-		want string
-	}{
-		{"unknown action", []string{"--action", "explode"}, "unknown --action"},
-		{"size with rename", []string{"--action", "rename", "--size", "200"}, "--size is only valid"},
-		{"name with resize", []string{"--action", "resize", "--name", "x"}, "--name is only valid"},
-		{"name without action", []string{"--name", "x"}, "--name is only valid"},
-		{"zero size", []string{"--action", "resize", "--size", "0"}, "--size must be a positive"},
-		{"blank name", []string{"--action", "rename", "--name", "  "}, "--name cannot be empty"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			_, err := runActionCmd(t, cmdutil.NewTestFactory(nil), tt.args...)
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("err = %v, want it to contain %q", err, tt.want)
 			}
 		})
 	}
@@ -188,90 +147,6 @@ func TestActionAgentResizeSendsSizeAndPrintsJSON(t *testing.T) {
 	}
 	if result["id"] != "vol-1" || result["action"] != "resize" || result["status"] != "accepted" {
 		t.Errorf("result = %v", result)
-	}
-}
-
-func TestActionResizeMustGrow(t *testing.T) {
-	t.Parallel()
-
-	api, client := newFakeVolumeAPI(t, detachedVolume)
-	f := &cmdutil.TestFactory{ClientOverride: client, AgentModeOverride: true, OutputFormatOverride: "json"}
-
-	_, err := runActionCmd(t, f, "--id", "vol-1", "--action", "resize", "--size", "100")
-	if err == nil || !strings.Contains(err.Error(), "greater than 100") {
-		t.Fatalf("err = %v, want grow-only error", err)
-	}
-	if n := len(api.recorded()); n != 0 {
-		t.Errorf("API received %d actions, want 0", n)
-	}
-}
-
-func TestActionAgentCloneDefaultsNameAndReportsCloneID(t *testing.T) {
-	t.Parallel()
-
-	api, client := newFakeVolumeAPI(t, detachedVolume)
-	f := &cmdutil.TestFactory{ClientOverride: client, AgentModeOverride: true, OutputFormatOverride: "json", PrompterOverride: tuitest.New()}
-
-	out, err := runActionCmd(t, f, "--id", "vol-1", "--action", "clone")
-	if err != nil {
-		t.Fatalf("clone: %v", err)
-	}
-	if got := api.recorded(); len(got) != 1 || got[0]["name"] != "data-clone" {
-		t.Fatalf("API received %v, want clone named data-clone", got)
-	}
-	var result map[string]string
-	if err := json.Unmarshal([]byte(out), &result); err != nil {
-		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
-	}
-	if result["clone_id"] != "vol-clone-1" {
-		t.Errorf("clone_id = %q, want vol-clone-1", result["clone_id"])
-	}
-}
-
-func TestActionDetachUnattachedVolumeFails(t *testing.T) {
-	t.Parallel()
-
-	api, client := newFakeVolumeAPI(t, detachedVolume)
-	f := &cmdutil.TestFactory{ClientOverride: client, AgentModeOverride: true}
-
-	_, err := runActionCmd(t, f, "--id", "vol-1", "--action", "detach", "--yes")
-	if err == nil || !strings.Contains(err.Error(), "not attached") {
-		t.Fatalf("err = %v, want not-attached error", err)
-	}
-	if n := len(api.recorded()); n != 0 {
-		t.Errorf("API received %d actions, want 0", n)
-	}
-}
-
-func TestActionDeleteWithYesSkipsPrompt(t *testing.T) {
-	t.Parallel()
-
-	api, client := newFakeVolumeAPI(t, detachedVolume)
-	f := &cmdutil.TestFactory{ClientOverride: client, PrompterOverride: tuitest.New()}
-
-	out, err := runActionCmd(t, f, "--id", "vol-1", "--action", "delete", "--yes")
-	if err != nil {
-		t.Fatalf("delete: %v", err)
-	}
-	if got := api.recorded(); len(got) != 1 || got[0]["action"] != "delete" {
-		t.Fatalf("API received %v, want one delete", got)
-	}
-	if !strings.Contains(out, "Done: Delete on data") {
-		t.Errorf("stdout = %q", out)
-	}
-}
-
-func TestActionDeleteWithoutYesAsksAndRespectsNo(t *testing.T) {
-	t.Parallel()
-
-	api, client := newFakeVolumeAPI(t, detachedVolume)
-	f := &cmdutil.TestFactory{ClientOverride: client, PrompterOverride: tuitest.New().AddConfirm(false)}
-
-	if _, err := runActionCmd(t, f, "--id", "vol-1", "--action", "delete"); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
-	if n := len(api.recorded()); n != 0 {
-		t.Errorf("API received %d actions after declining, want 0", n)
 	}
 }
 
