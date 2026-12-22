@@ -114,3 +114,14 @@ func TestDoctorProfileResolutionFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorCredentialsIgnoreInvalidTimeout(t *testing.T) {
+	opts := options.NewOptions()
+	opts.Timeout = -1
+	opts.AuthOptions.ClientID = "id"
+	opts.AuthOptions.ClientSecret = "secret"
+	f := cmdutil.NewFactory(opts, cmdutil.IOStreams{ErrOut: io.Discard})
+	if got := checkCredentials(f); got.Status != "ok" {
+		t.Fatalf("unrelated timeout invalidated credentials: %+v", got)
+	}
+}

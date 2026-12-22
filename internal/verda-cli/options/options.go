@@ -63,6 +63,9 @@ type AuthOptions struct {
 	resolveErr error
 }
 
+// ResolutionError reports credential lookup failures without validating unrelated CLI flags.
+func (o *AuthOptions) ResolutionError() error { return o.resolveErr }
+
 // NewOptions returns Options with sensible defaults.
 func NewOptions() *Options {
 	logOpts := log.NewOptions()
