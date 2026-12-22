@@ -86,16 +86,23 @@ func runVolumeAction(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IO
 		volumeID = selected
 	}
 
-	vol, err := client.Volumes.GetVolume(ctx, volumeID)
+	getCtx, cancelGet := context.WithTimeout(ctx, f.Options().Timeout)
+	vol, err := client.Volumes.GetVolume(getCtx, volumeID)
+	cancelGet()
 	if err != nil {
 		return fmt.Errorf("fetching volume: %w", err)
 	}
 
-	renderVolumeSummary(ioStreams.Out, vol)
+	if !f.AgentMode() {
+		renderVolumeSummary(ioStreams.Out, vol)
+	}
 
 	// Build actions, some need user input collected before execute.
 	actions := buildVolumeActions(ctx, prompter, client, vol)
 	if len(actions) == 0 {
+		if f.AgentMode() {
+			return cmdutil.NewValidationError("id", "no actions available for this volume")
+		}
 		_, _ = fmt.Fprintf(ioStreams.ErrOut, "No actions available for this volume.\n")
 		return nil
 	}
@@ -282,7 +289,9 @@ func selectVolume(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 	if status := f.Status(); status != nil {
 		sp, _ = status.Spinner(ctx, "Loading volumes...")
 	}
-	volumes, err := client.Volumes.ListVolumes(ctx)
+	listCtx, cancelList := context.WithTimeout(ctx, f.Options().Timeout)
+	volumes, err := client.Volumes.ListVolumes(listCtx)
+	cancelList()
 	if sp != nil {
 		sp.Stop("")
 	}
@@ -291,6 +300,9 @@ func selectVolume(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 	}
 
 	if len(volumes) == 0 {
+		if f.AgentMode() {
+			return "", &cmdutil.AgentError{Code: "NOT_FOUND", Message: "No volumes available", ExitCode: cmdutil.ExitNotFound, Details: map[string]any{"resource": "volume"}}
+		}
 		_, _ = fmt.Fprintln(ioStreams.Out, "No volumes found.")
 		return "", nil
 	}

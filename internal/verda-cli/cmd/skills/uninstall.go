@@ -29,6 +29,7 @@ import (
 var defaultSkillNames = []string{"verda-cloud.md", "verda-reference.md"}
 
 type uninstallOptions struct {
+	yes            bool
 	agents         []string
 	statePath      string
 	skillNames     []string
@@ -62,17 +63,21 @@ func NewCmdUninstall(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comm
 			verda skills uninstall claude-code cursor
 
 			# Non-interactive — remove from all installed agents
-			verda --agent skills uninstall
+			verda --agent skills uninstall --yes
 		`),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.agents = args
 			return runUninstall(cmd.Context(), f, ioStreams, opts)
 		},
 	}
+	cmd.Flags().BoolVarP(&opts.yes, "yes", "y", false, "Confirm skills uninstall (required in agent mode)")
 	return cmd
 }
 
 func runUninstall(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, opts *uninstallOptions) error {
+	if f.AgentMode() && !opts.yes {
+		return cmdutil.NewConfirmationRequiredError("skills uninstall")
+	}
 	statePath := opts.statePath
 	if statePath == "" {
 		var err error
@@ -105,7 +110,7 @@ func runUninstall(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 	}
 
 	// Confirm.
-	if !f.AgentMode() {
+	if !opts.yes {
 		agentNames := make([]string, len(selectedAgents))
 		for i, a := range selectedAgents {
 			agentNames[i] = a.DisplayName
@@ -121,16 +126,7 @@ func runUninstall(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 		}
 	}
 
-	// Use skill names from state (tracks what was actually installed),
-	// fall back to manifest, then hardcoded defaults.
-	skillNames := opts.skillNames
-	if len(skillNames) == 0 && len(state.Skills) > 0 {
-		skillNames = state.Skills
-	}
-	if len(skillNames) == 0 {
-		skillNames = defaultSkillNames
-	}
-
+	skillNames := opts.installedSkills(state)
 	for _, agent := range selectedAgents {
 		if removeErr := uninstallForAgent(agent, skillNames); removeErr != nil {
 			_, _ = fmt.Fprintf(ioStreams.ErrOut, "  Warning: %s: %v\n", agent.DisplayName, removeErr)
@@ -150,6 +146,16 @@ func runUninstall(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOSt
 
 	_, _ = fmt.Fprintln(ioStreams.Out, "\nDone.")
 	return nil
+}
+
+func (opts *uninstallOptions) installedSkills(state *State) []string {
+	if len(opts.skillNames) > 0 {
+		return opts.skillNames
+	}
+	if len(state.Skills) > 0 {
+		return state.Skills
+	}
+	return defaultSkillNames
 }
 
 func fetchManifestForUninstall() (*Manifest, error) {

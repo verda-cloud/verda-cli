@@ -123,3 +123,22 @@ func TestWriteStructuredSlice(t *testing.T) {
 		t.Fatalf("expected JSON array, got: %s", out)
 	}
 }
+
+func TestDisplayEndpoint(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{
+		"":                    "",
+		"objects.example.com": "objects.example.com",
+		"host:9000":           "host:9000",
+		"//user:password@host:9000/path?token#secret":        "host:9000",
+		"host:9000/private":                                  "host:9000",
+		"https://user:password@[::1]:8080/path?token#secret": "https://[::1]:8080",
+		"ftp://example.com":                                  "[redacted]",
+		"https://":                                           "[redacted]",
+		"bad host":                                           "[redacted]",
+	} {
+		if got := DisplayEndpoint(raw); got != want {
+			t.Errorf("DisplayEndpoint(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

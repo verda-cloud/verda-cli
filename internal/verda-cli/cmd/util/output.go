@@ -18,6 +18,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -49,5 +51,27 @@ func WriteStructured(w io.Writer, format string, data any) (bool, error) {
 		return true, enc.Close()
 	default:
 		return false, nil
+	}
+}
+
+// DisplayEndpoint omits userinfo, paths, queries and fragments that may carry secrets.
+func DisplayEndpoint(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	if !strings.Contains(raw, "://") && !strings.HasPrefix(raw, "//") {
+		raw = "//" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return "[redacted]"
+	}
+	switch u.Scheme {
+	case "":
+		return u.Host
+	case "https", "http":
+		return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+	default:
+		return "[redacted]"
 	}
 }

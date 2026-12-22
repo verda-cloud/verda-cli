@@ -23,6 +23,7 @@ import (
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
+	"github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
 
 type deleteOptions struct {
@@ -163,15 +164,15 @@ func runSingleVolumeDelete(ctx context.Context, f cmdutil.Factory, ioStreams cmd
 		return err
 	}
 
-	if f.AgentMode() {
+	if f.OutputFormat() != options.OutputTable {
 		result := map[string]string{
 			"id":     vol.ID,
 			"name":   vol.Name,
 			"action": "delete",
 			"status": "completed",
 		}
-		_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
-		return nil
+		_, writeErr := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
+		return writeErr
 	}
 
 	_, _ = fmt.Fprintf(ioStreams.Out, "Deleted: %s (%s)\n", vol.Name, vol.ID)
@@ -253,7 +254,7 @@ func runBatchVolumeDelete(ctx context.Context, f cmdutil.Factory, ioStreams cmdu
 		return err
 	}
 
-	if len(volumes) == 0 {
+	if len(volumes) == 0 && f.OutputFormat() == options.OutputTable {
 		_, _ = fmt.Fprintln(ioStreams.Out, "No matching volumes found.")
 		return nil
 	}
@@ -267,7 +268,7 @@ func executeBatchVolumeDelete(ctx context.Context, f cmdutil.Factory, ioStreams 
 	redStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 
 	// Show confirmation.
-	if !skipConfirm {
+	if !skipConfirm && len(volumes) > 0 {
 		_, _ = fmt.Fprintf(ioStreams.ErrOut, "\n  About to delete %d volumes:\n", len(volumes))
 		for i := range volumes {
 			v := &volumes[i]
@@ -318,7 +319,7 @@ func executeBatchVolumeDelete(ctx context.Context, f cmdutil.Factory, ioStreams 
 	}
 
 	// Display results.
-	if f.AgentMode() {
+	if f.OutputFormat() != options.OutputTable {
 		output := map[string]any{
 			"action":    "delete",
 			"total":     len(results),
@@ -326,8 +327,8 @@ func executeBatchVolumeDelete(ctx context.Context, f cmdutil.Factory, ioStreams 
 			"failed":    failed,
 			"results":   results,
 		}
-		_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), output)
-		return nil
+		_, writeErr := cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), output)
+		return writeErr
 	}
 
 	if failed > 0 {

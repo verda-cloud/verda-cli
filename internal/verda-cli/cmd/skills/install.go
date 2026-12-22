@@ -38,6 +38,7 @@ const (
 )
 
 type installOptions struct {
+	yes            bool
 	agents         []string
 	force          bool
 	statePath      string
@@ -80,7 +81,7 @@ func NewCmdInstall(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comman
 			verda skills install claude-code --force
 
 			# Non-interactive for CI/scripts (defaults to claude-code)
-			verda --agent skills install claude-code
+			verda --agent skills install claude-code --yes
 		`),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.agents = args
@@ -88,12 +89,16 @@ func NewCmdInstall(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Comman
 		},
 	}
 
-	cmd.Flags().BoolVar(&opts.force, "force", false, "Skip confirmation and reinstall even if already installed")
+	cmd.Flags().BoolVar(&opts.force, "force", false, "Skip interactive confirmation (agent mode still requires --yes)")
 
+	cmd.Flags().BoolVarP(&opts.yes, "yes", "y", false, "Confirm skills install (required in agent mode)")
 	return cmd
 }
 
 func runInstall(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, opts *installOptions) error {
+	if f.AgentMode() && !opts.yes {
+		return cmdutil.NewConfirmationRequiredError("skills install")
+	}
 	manifest, err := loadManifestWithSpinner(ctx, f)
 	if err != nil {
 		return err
@@ -153,7 +158,7 @@ func loadManifestWithSpinner(ctx context.Context, f cmdutil.Factory) (*Manifest,
 }
 
 func confirmInstall(ctx context.Context, f cmdutil.Factory, ioStreams cmdutil.IOStreams, opts *installOptions, manifest *Manifest, selectedAgents []*Agent) error {
-	if f.AgentMode() || opts.force {
+	if opts.yes || opts.force {
 		return nil
 	}
 	agentNames := make([]string, len(selectedAgents))
