@@ -111,6 +111,11 @@ func validateActionFlags(cmd *cobra.Command, f cmdutil.Factory, opts *actionOpti
 	if opts.Action != "" && !slices.Contains(validActionNames, opts.Action) {
 		return cmdutil.UsageErrorf(cmd, "unknown --action %q: valid actions are %s", opts.Action, strings.Join(validActionNames, ", "))
 	}
+	if f.AgentMode() {
+		if err := validateAgentActionFlags(cmd, opts); err != nil {
+			return err
+		}
+	}
 	if cmd.Flags().Changed("name") && opts.Action != verda.VolumeActionRename && opts.Action != verda.VolumeActionClone {
 		return cmdutil.UsageErrorf(cmd, "--name is only valid with --action rename or clone")
 	}
@@ -122,9 +127,6 @@ func validateActionFlags(cmd *cobra.Command, f cmdutil.Factory, opts *actionOpti
 	}
 	if cmd.Flags().Changed("name") && opts.Name == "" {
 		return cmdutil.UsageErrorf(cmd, "--name cannot be empty")
-	}
-	if f.AgentMode() {
-		return validateAgentActionFlags(cmd, opts)
 	}
 	return nil
 }
@@ -243,22 +245,38 @@ func runVolumeAction(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IO
 		return err
 	}
 
+	// --wait means the volume is idle again, not that a rename or resize is
+	// visible yet. Delete has nothing left to poll.
+	status := "accepted"
+	if opts.Wait.Wait && action.Name != verda.VolumeActionDelete {
+		progress := ioStreams.ErrOut
+		if f.AgentMode() {
+			progress = nil
+		}
+		// A clone is a new volume; the source is usually idle already.
+		waitID, expect := vol.ID, ""
+		if cloneID != "" {
+			waitID = cloneID
+		}
+		// Detach: right after the request the volume can still read "attached".
+		if action.Name == verda.VolumeActionDetach {
+			expect = "detached"
+		}
+		if _, err := cmdutil.PollVolumeStatus(ctx, progress, client, waitID, opts.Wait, expect); err != nil {
+			return err
+		}
+		status = "completed"
+	}
+
 	if f.AgentMode() {
-		// "accepted": the API took the request; only --wait confirms the volume settled.
 		result := map[string]string{
 			"id":     vol.ID,
 			"name":   vol.Name,
 			"action": action.Name,
-			"status": "accepted",
+			"status": status,
 		}
 		if cloneID != "" {
 			result["clone_id"] = cloneID
-		}
-		if opts.Wait.Wait && action.Name != verda.VolumeActionDelete {
-			if _, err := cmdutil.PollVolumeStatus(ctx, nil, client, vol.ID, opts.Wait); err != nil {
-				return err
-			}
-			result["status"] = "completed"
 		}
 		_, _ = cmdutil.WriteStructured(ioStreams.Out, f.OutputFormat(), result)
 		return nil
@@ -267,13 +285,6 @@ func runVolumeAction(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IO
 	_, _ = fmt.Fprintf(ioStreams.Out, "Done: %s on %s (%s)\n", action.Label, vol.Name, vol.ID)
 	if cloneID != "" {
 		_, _ = fmt.Fprintf(ioStreams.Out, "Clone ID: %s\n", cloneID)
-	}
-
-	if opts.Wait.Wait && action.Name != verda.VolumeActionDelete {
-		_, err := cmdutil.PollVolumeStatus(ctx, ioStreams.ErrOut, client, vol.ID, opts.Wait)
-		if err != nil {
-			return err
-		}
 	}
 	return nil
 }

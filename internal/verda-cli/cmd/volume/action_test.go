@@ -110,6 +110,7 @@ func TestActionAgentFlagGates(t *testing.T) {
 		code string
 	}{
 		{"missing action", []string{"--id", "vol-1"}, "MISSING_REQUIRED_FLAGS"},
+		{"size without action", []string{"--id", "vol-1", "--size", "200"}, "MISSING_REQUIRED_FLAGS"},
 		{"rename without name", []string{"--id", "vol-1", "--action", "rename"}, "MISSING_REQUIRED_FLAGS"},
 		{"delete without yes", []string{"--id", "vol-1", "--action", "delete"}, "CONFIRMATION_REQUIRED"},
 	}

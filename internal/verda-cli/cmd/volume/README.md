@@ -47,7 +47,7 @@ verda vol action --id abc-123 --action rename --name data-2
 verda vol action --id abc-123 --action detach --yes
 ```
 
-Agent mode (`--agent`) requires `--id` and `--action`, plus `--name` for rename, `--size` for resize, and `--yes` for detach and delete. Clone without `--name` uses `<volume name>-clone`. Success prints `{id, name, action, status}` (plus `clone_id` for clone); `status` is `accepted`, or `completed` when `--wait` was passed.
+Agent mode (`--agent`) requires `--id` and `--action`, plus `--name` for rename, `--size` for resize, and `--yes` for detach and delete. Clone without `--name` uses `<volume name>-clone`. Success prints `{id, name, action, status}` (plus `clone_id` for clone); `status` is `accepted`, or `completed` once `--wait` sees the volume (the clone, for clone) idle again; detach waits for `detached`. Delete never waits.
 
 ### delete
 ```bash
