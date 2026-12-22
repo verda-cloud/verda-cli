@@ -148,7 +148,7 @@ Hostname patterns: `{random}` → random words, `{location}` → location code
 | `verda volume list -o json` | `--status` (attached, detached, ordered) |
 | `verda volume describe <id> -o json` | — |
 | `verda volume create -o json` | `--name`, `--size`, `--type` (NVMe/HDD), `--location`, **`--yes`** (required in agent mode — volume creation is billable) |
-| `verda volume action <id>` | Actions: detach, rename, resize, clone, delete |
+| `verda volume action --id <id> --action <action> -o json` | `--action` detach, rename (`--name`), resize (`--size`, grow only), clone (`--name` optional), delete; detach/delete need **`--yes`** in agent mode |
 | `verda volume delete --id <id> --yes -o json` | `--yes` **required** in agent mode |
 | `verda volume trash -o json` | Recoverable within 96 hours |
 
