@@ -4,7 +4,7 @@
 
 | Command | Description | Key Flags |
 |---------|-------------|-----------|
-| `verda auth login` | Save API credentials for a profile | `--profile`, `--base-url`, `--client-id`, `--client-secret`, `--credentials-file` |
+| `verda auth login` | Save API credentials for a profile | `--profile`, `--base-url`, `--client-id`, `--client-secret`, `--client-secret-stdin`, `--credentials-file` |
 | `verda auth use PROFILE` | Switch the active auth profile | `--credentials-file` |
 | `verda auth show` | Show the resolved auth profile | (none) |
 | `verda auth keys` / `keys list` | Inference API keys (masked) | (none) |
@@ -54,7 +54,12 @@ verda auth show
 
 ## Interactive vs Non-Interactive
 
-The `login` command enters interactive wizard mode when `--client-id` or `--client-secret` are missing. The wizard prompts for all four fields in order: profile, base-url, client-id, client-secret. Fields already set via flags are skipped by the wizard (the `IsSet` callback controls this).
+Use `--client-secret-stdin` with `--client-id` and a pipe or redirected file.
+It never prompts. Combining it with `--client-secret` is an error. The input
+must contain one nonempty secret and fit within 64 KiB including line endings.
+Agent mode returns only `profile` and `credentials_file` in JSON on success.
+
+Outside agent mode, with stdin and stderr attached to terminals, `login` starts the wizard when a client ID or secret is missing and `--client-secret-stdin` is absent. The wizard runs on stderr for every output format and prompts for four fields in order: profile, base-url, client-id, client-secret. Fields already set via flags are skipped by the wizard (the `IsSet` callback controls this).
 
 `use` and `show` are always non-interactive.
 

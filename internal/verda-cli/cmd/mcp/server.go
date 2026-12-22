@@ -39,8 +39,7 @@ type clientFunc func() (*verda.Client, error)
 // Server wraps the MCP protocol server and Verda SDK client.
 type Server struct {
 	client     *verda.Client
-	clientErr  error
-	clientOnce sync.Once
+	clientMu   sync.Mutex
 	getClient  clientFunc
 	mcpServer  *server.MCPServer
 	apiTimeout time.Duration
@@ -152,16 +151,16 @@ func newServer(getClient clientFunc) *Server {
 	return s
 }
 
-// verdaClient returns the Verda SDK client, creating it exactly once.
-// mcp-go dispatches tool calls on a worker pool, so the lazy init must be
-// safe for concurrent first calls; a factory error is latched too (fix
-// credentials, then restart the server).
+// verdaClient pins the first successful client. Only a later tool call retries initialization.
 func (s *Server) verdaClient() (*verda.Client, error) {
-	s.clientOnce.Do(func() {
-		s.client, s.clientErr = s.getClient()
-	})
-	if s.clientErr != nil {
-		return nil, s.clientErr
+	s.clientMu.Lock()
+	defer s.clientMu.Unlock()
+	if s.client == nil {
+		client, err := s.getClient()
+		if err != nil {
+			return nil, err
+		}
+		s.client = client
 	}
 	return s.client, nil
 }

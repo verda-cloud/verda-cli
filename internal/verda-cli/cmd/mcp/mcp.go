@@ -16,12 +16,12 @@ package mcp
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
+	"github.com/verda-cloud/verda-cli/internal/verda-cli/options"
 )
 
 // NewCmdMCP creates the parent `verda mcp` command.
@@ -43,7 +43,7 @@ func NewCmdMCP(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command {
 }
 
 // NewCmdServe creates the `verda mcp serve` command.
-func NewCmdServe(f cmdutil.Factory, _ cmdutil.IOStreams) *cobra.Command {
+func NewCmdServe(f cmdutil.Factory, streams cmdutil.IOStreams) *cobra.Command {
 	return &cobra.Command{
 		Use:   "serve",
 		Short: "Start MCP server on stdio",
@@ -61,22 +61,27 @@ func NewCmdServe(f cmdutil.Factory, _ cmdutil.IOStreams) *cobra.Command {
 			  }
 		`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			fmt.Fprintln(os.Stderr, "Verda MCP server starting...")
+			_, _ = fmt.Fprintln(streams.ErrOut, "Verda MCP server starting...")
 
-			// Defer credential resolution and client creation to the
-			// first tool call so the MCP handshake completes instantly.
-			opts := f.Options()
-			server := NewLazyServer(func() (*verda.Client, error) {
-				fmt.Fprintln(os.Stderr, "Verda MCP: authenticating...")
-				opts.Complete()
-				if err := opts.Validate(); err != nil {
-					return nil, err
-				}
-				return f.VerdaClient()
-			})
-			server.SetAPITimeout(opts.Timeout)
-			fmt.Fprintln(os.Stderr, "Verda MCP server listening on stdio")
+			server := newServeServer(f.Options(), streams)
+			_, _ = fmt.Fprintln(streams.ErrOut, "Verda MCP server listening on stdio")
 			return server.ServeStdio(cmd.Context())
 		},
 	}
+}
+
+func newServeServer(flags *options.Options, streams cmdutil.IOStreams) *Server {
+	server := NewLazyServer(func() (*verda.Client, error) {
+		_, _ = fmt.Fprintln(streams.ErrOut, "Verda MCP: authenticating...")
+		// Complete fills empty fields and retains resolution errors, so each attempt needs fresh options.
+		opts, auth := *flags, *flags.AuthOptions
+		opts.AuthOptions = &auth
+		opts.Complete()
+		if err := opts.Validate(); err != nil {
+			return nil, err
+		}
+		return cmdutil.NewFactory(&opts, streams).VerdaClient()
+	})
+	server.SetAPITimeout(flags.Timeout)
+	return server
 }
