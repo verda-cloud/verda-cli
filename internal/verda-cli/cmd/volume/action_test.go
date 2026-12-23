@@ -21,6 +21,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -32,7 +33,7 @@ import (
 
 const detachedVolume = `{"id":"vol-1","name":"data","size":100,"type":"NVMe","status":"detached","instance_id":null,"location":"FIN-01"}`
 
-// fakeVolumeAPI serves volumeJSON for any GET /volumes/{id} and records each
+// fakeVolumeAPI serves volumeJSON (with the requested ID) for any GET /volumes/{id} and records each
 // fetched ID and every PUT /volumes action body. Clone returns "vol-2".
 type fakeVolumeAPI struct {
 	mu      sync.Mutex
@@ -60,7 +61,7 @@ func newFakeVolumeAPI(t *testing.T, volumeJSON string) (*fakeVolumeAPI, *verda.C
 		api.gets = append(api.gets, r.PathValue("id"))
 		api.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(volumeJSON))
+		_, _ = w.Write([]byte(strings.Replace(volumeJSON, `"id":"vol-1"`, `"id":"`+r.PathValue("id")+`"`, 1)))
 	})
 	mux.HandleFunc("PUT /volumes", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
