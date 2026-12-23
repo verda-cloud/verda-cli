@@ -7,7 +7,7 @@
   - `volume.go` -- Parent command registration
   - `list.go` -- List volumes with optional status filter
   - `create.go` -- Interactive/flag-driven volume creation with pricing display
-  - `action.go` -- Action menu (detach, rename, resize, clone, delete) with volume picker
+  - `action.go` -- Action menu or `--action` flag (detach, rename, resize, clone, delete) with volume picker
   - `trash.go` -- List deleted volumes with 96h recovery window display
 
 ## Domain-Specific Logic
@@ -35,7 +35,9 @@
 - `IsOSVolume` overrides display status to "OS" (in select) or "Main OS" (in summary)
 
 ## Gotchas & Edge Cases
-- `action.go` uses closures with captured variables (`newName`, `newSize`, `cloneName`) that are set in `Prepare` and read in `Execute` -- order matters
+- `action.go` uses closures with captured variables (`newName`, `newSize`, `cloneName`) that are seeded from `--name`/`--size`, filled by `Prepare` prompts otherwise, and read in `Execute` -- order matters
+- `--action` values are the SDK's `verda.VolumeAction*` constants; `validateActionFlags` checks flag combos and agent-mode requirements before any API call
+- Agent-mode clone without `--name` defaults to `<vol.Name>-clone` instead of prompting
 - `selectVolume()` returns `("", nil)` on cancel/Esc -- callers must check for empty string, not error
 - `list.go` branches on `opts.Status != ""` to call different SDK methods (`ListVolumes` vs `ListVolumesByStatus`)
 - `create.go` fetches volume types before any prompts to show pricing in the type selector

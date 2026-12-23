@@ -7,7 +7,7 @@
 | `verda volume list` | List all block storage volumes | `--status` |
 | `verda volume create` | Create a new block storage volume | `--name`, `--size`, `--type`, `--location`, `--yes` |
 | `verda volume delete` | Delete one or more volumes (restorable via trash for 96h) | `[volume-id]`, `--id`, `--all`, `--status`, `--yes` |
-| `verda volume action` | Perform actions on a volume (detach, rename, resize, clone, delete) | `--id` |
+| `verda volume action` | Perform actions on a volume (detach, rename, resize, clone, delete) | `--id`, `--action`, `--name`, `--size`, `--yes`, `--wait` |
 | `verda volume trash` | List deleted volumes in trash | (none) |
 
 ## Usage Examples
@@ -40,7 +40,14 @@ verda volume action
 
 # Skip picker with known ID
 verda vol action --id abc-123
+
+# Non-interactive
+verda vol action --id abc-123 --action resize --size 200 --wait
+verda vol action --id abc-123 --action rename --name data-2
+verda vol action --id abc-123 --action detach --yes
 ```
+
+Agent mode (`--agent`) requires `--id` and `--action`, plus `--name` for rename, `--size` for resize, and `--yes` for detach and delete. Clone without `--name` uses `<volume name>-clone`. Success prints `{id, name, action, status}` (plus `clone_id` for clone); `status` is `accepted`, or `completed` once `--wait` sees the volume (the clone, for clone) idle again; detach waits for `detached`. Delete never waits.
 
 ### delete
 ```bash
@@ -68,7 +75,7 @@ verda vol trash
 All four flags (`--name`, `--size`, `--type`, `--location`) can be provided for fully non-interactive mode. Any missing flag triggers an interactive prompt for that field. Type defaults to NVMe (HDD is deprecated and no longer offered; NVMe pricing is shown in the confirmation summary), size defaults to 100 GiB, location is fetched from the API and offered as a selection. The pricing summary confirmation is skipped with `--yes`; agent mode requires `--yes`.
 
 ### action
-If `--id` is omitted, an interactive volume picker is shown. The action itself is always selected interactively. Destructive actions (detach, delete) require confirmation. Rename, resize, and clone prompt for additional input via a `Prepare` callback before execution.
+If `--id` is omitted, an interactive volume picker is shown; if `--action` is omitted, an action menu is shown. Destructive actions (detach, delete) require confirmation unless `--yes` is set. Rename, resize, and clone take their input from `--name`/`--size` when given, otherwise they prompt via a `Prepare` callback before execution.
 
 ### list / trash
 These are display-only commands with no interactive prompts.
