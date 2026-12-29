@@ -37,6 +37,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 
 	cmdutil "github.com/verda-cloud/verda-cli/internal/verda-cli/cmd/util"
@@ -959,14 +960,6 @@ func TestCreateOptionsRequestNetwork(t *testing.T) {
 		{name: "no public ip", network: "pn_1", priv: "auto", pub: "none", wantPriv: "auto", wantPub: "none", wantNetwork: "pn_1"},
 		{name: "classic ips only", priv: "none", pub: "auto", wantPriv: "none", wantPub: "auto"},
 		{name: "spaces are trimmed", network: " pn_1 ", priv: " 10.0.0.5 ", pub: " none ", wantPriv: "10.0.0.5", wantPub: "none", wantNetwork: "pn_1"},
-		{name: "private only", priv: "auto", wantErr: "--private-ip requires --public-ip"},
-		{name: "public only", pub: "auto", wantErr: "--public-ip requires --private-ip"},
-		{name: "both none", priv: "none", pub: "none", wantErr: "--private-ip none requires --public-ip auto"},
-		{name: "none with explicit public", priv: "none", pub: "203.0.113.4", wantErr: "--private-ip none requires --public-ip auto"},
-		{name: "network with private none", network: "pn_1", priv: "none", pub: "auto", wantErr: "--network and --subnet require a private address"},
-		{name: "network with only private none", network: "pn_1", priv: "none", wantErr: "--network and --subnet require a private address"},
-		{name: "subnet with private none", subnet: "sn_1", priv: "none", pub: "auto", wantErr: "--network and --subnet require a private address"},
-		{name: "subnet with only private none", subnet: "sn_1", priv: "none", wantErr: "--network and --subnet require a private address"},
 		{name: "bad private ip alone", priv: "10.0.0", wantErr: "invalid --private-ip"},
 		{name: "bad private ip", network: "pn_1", priv: "10.0.0", pub: "auto", wantErr: "invalid --private-ip"},
 		{name: "ipv6 public ip", network: "pn_1", priv: "auto", pub: "::1", wantErr: "invalid --public-ip"},
@@ -1000,16 +993,37 @@ func TestCreateOptionsRequestNetwork(t *testing.T) {
 func TestCreateNetworkErrorSuggestionsAreValid(t *testing.T) {
 	t.Parallel()
 
-	// Each row is a rejected flag set with the value from its error message filled in.
-	for _, tt := range []struct{ network, subnet, priv, pub string }{
-		{subnet: "sn_1", priv: "auto", pub: "none"},
-		{network: "pn_1", priv: "auto", pub: "203.0.113.4"},
-		{subnet: "sn_1", priv: "10.0.0.5", pub: "auto"},
-		{priv: "auto", pub: "none"},
-		{priv: "10.0.0.5", pub: "auto"},
+	const (
+		needPrivateIP = "--public-ip requires --private-ip, for example --private-ip auto"
+		needPublicIP  = "--private-ip requires --public-ip, for example --public-ip auto"
+		needAuto      = "--private-ip none requires --public-ip auto"
+		conflict      = "--network and --subnet require a private address: use --private-ip auto or an IPv4 address, together with --public-ip"
+	)
+	type ips struct{ private, public string }
+	for _, tt := range []struct {
+		network, subnet string
+		rejected        ips
+		want            string
+		corrected       ips
+	}{
+		{"", "", ips{"", "auto"}, needPrivateIP, ips{"auto", "auto"}},
+		{"pn_1", "", ips{"", "none"}, needPrivateIP, ips{"auto", "none"}},
+		{"", "sn_1", ips{"", "203.0.113.4"}, needPrivateIP, ips{"auto", "203.0.113.4"}},
+		{"", "", ips{"auto", ""}, needPublicIP, ips{"auto", "auto"}},
+		{"", "", ips{"none", ""}, needPublicIP, ips{"none", "auto"}},
+		{"pn_1", "", ips{"10.0.0.5", ""}, needPublicIP, ips{"10.0.0.5", "auto"}},
+		{"", "", ips{"none", "none"}, needAuto, ips{"none", "auto"}},
+		{"", "", ips{"none", "203.0.113.4"}, needAuto, ips{"none", "auto"}},
+		{"pn_1", "", ips{"none", ""}, conflict, ips{"auto", "auto"}},
+		{"pn_1", "", ips{"none", "auto"}, conflict, ips{"10.0.0.5", "auto"}},
+		{"", "sn_1", ips{"none", ""}, conflict, ips{"10.0.0.5", "none"}},
+		{"", "sn_1", ips{"none", "none"}, conflict, ips{"auto", "none"}},
 	} {
-		if _, err := networkTestOptions(tt.network, tt.subnet, tt.priv, tt.pub).request(); err != nil {
-			t.Errorf("%+v is rejected: %v", tt, err)
+		if _, err := networkTestOptions(tt.network, tt.subnet, tt.rejected.private, tt.rejected.public).request(); err == nil || err.Error() != tt.want {
+			t.Errorf("%+v: got error %v", tt, err)
+		}
+		if _, err := networkTestOptions(tt.network, tt.subnet, tt.corrected.private, tt.corrected.public).request(); err != nil {
+			t.Errorf("%+v: corrected flags are rejected: %v", tt, err)
 		}
 	}
 }
@@ -1100,13 +1114,42 @@ func TestCreateRejectsInvalidNetworkFlags(t *testing.T) {
 func TestDeploymentSummaryShowsNetwork(t *testing.T) {
 	t.Parallel()
 
-	summary := renderDeploymentSummary(networkTestOptions("pn_1", "sn_1", "", ""), &apiCache{})
-	for _, want := range []string{"pn_1", "sn_1", "Private IP   auto", "Public IP    auto"} {
-		if !strings.Contains(summary, want) {
-			t.Errorf("summary misses %q:\n%s", want, summary)
+	const network, subnet = "pn_x2k54mqk", "sn_x2k54mqk"
+	for _, tt := range []struct {
+		name string
+		opts *createOptions
+		want []string
+	}{
+		{"defaults", networkTestOptions(network, subnet, "", ""), []string{"FIN-01  " + network + " / " + subnet, "       private auto, public auto"}},
+		{"addresses", networkTestOptions(network, subnet, "192.168.100.100", "203.100.113.104"), []string{"       private 192.168.100.100, public 203.100.113.104"}},
+		{"network only", networkTestOptions(network, "", "auto", "none"), []string{"FIN-01  " + network, "public none"}},
+		{"subnet only", networkTestOptions("", subnet, "", ""), []string{"FIN-01  " + subnet}},
+		{"no ids", networkTestOptions("", "", "10.0.0.5", "auto"), []string{"       private 10.0.0.5, public auto"}},
+	} {
+		for _, keys := range [][]string{nil, {"key_1"}} {
+			plain := networkTestOptions("", "", "", "")
+			plain.SSHKeyIDs, tt.opts.SSHKeyIDs = keys, keys
+			base := renderDeploymentSummary(plain, &apiCache{})
+			summary := renderDeploymentSummary(tt.opts, &apiCache{})
+			for _, want := range tt.want {
+				if !strings.Contains(summary, want) {
+					t.Errorf("%s: summary misses %q:\n%s", tt.name, want, summary)
+				}
+			}
+			if strings.Contains(summary, " / ") != (tt.opts.Network != "" && tt.opts.Subnet != "") {
+				t.Errorf("%s: separator needs both IDs:\n%s", tt.name, summary)
+			}
+			if added := strings.Count(summary, "\n") - strings.Count(base, "\n"); added > 1-len(keys) {
+				t.Errorf("%s: %d keys: network flags add %d rows:\n%s", tt.name, len(keys), added, summary)
+			}
+			for line := range strings.Lines(summary) {
+				if width := lipgloss.Width(strings.TrimSuffix(line, "\n")); width > 80 {
+					t.Errorf("%s: line has %d columns: %q", tt.name, width, line)
+				}
+			}
+			if strings.Contains(base, "IPs") {
+				t.Errorf("summary must omit an unset network:\n%s", base)
+			}
 		}
-	}
-	if summary := renderDeploymentSummary(networkTestOptions("", "", "", ""), &apiCache{}); strings.Contains(summary, "Network") {
-		t.Errorf("summary must omit an unset network:\n%s", summary)
 	}
 }

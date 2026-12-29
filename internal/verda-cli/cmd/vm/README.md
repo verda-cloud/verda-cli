@@ -109,6 +109,7 @@ Rules (the CLI checks the flags before the wizard and the API call):
 - With `--network` or `--subnet` and no IP flag, both default to `auto`.
 - `--private-ip none` needs `--public-ip auto`, and cannot be used with `--network` or `--subnet`.
 - `--private-ip auto` or an address without `--network` and `--subnet` puts the VM in the project's default network, in its default subnet for the VM's location.
+- In a location that supports only private networks, the API attaches the VM to a private network even with `--private-ip none`.
 
 `--output json` of `vm create`, `vm list` and `vm describe` shows `ip` (public), `private_ip`, `private_network_id` and `subnet_id`.
 
