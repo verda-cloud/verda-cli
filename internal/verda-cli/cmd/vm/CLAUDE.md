@@ -48,6 +48,11 @@
 - Apply to OS volumes (`--os-volume-on-spot-discontinue`) and storage (`--storage-on-spot-discontinue`)
 - Rejected when `--is-spot` is false
 
+### Private Network Flags
+- `applyNetwork` (called from `request()`) builds the request fields; `validateNetworkFlags` runs the same rules before the template and wizard, and rejects a passed-but-blank flag. Violations are `UsageError`s (agent `VALIDATION_ERROR`)
+- `--network`/`--subnet` without IP flags default both IPs to `auto`; a single IP flag is rejected because the SDK requires the pair. Without any of the four flags, the request has no network fields
+- Flag-only: no wizard step, no template field. The wizard's deployment summary shows them when set
+
 ### Volume Specs
 - `--volume` flag format: `name:size:type[:location[:on-spot-discontinue]]`
 - `--storage-size` / `--storage-name` / `--storage-type` are convenience flags that generate a VolumeCreateRequest appended via `appendStorageVolume()`

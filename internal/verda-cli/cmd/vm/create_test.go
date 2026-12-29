@@ -908,3 +908,205 @@ func TestValidateKind(t *testing.T) {
 		}
 	}
 }
+
+func networkTestOptions(network, subnet, privateIP, publicIP string) *createOptions {
+	return &createOptions{
+		InstanceType: "1V100.6V",
+		Image:        "ubuntu-24.04-cuda-12.8-open-docker",
+		Hostname:     "gpu-runner",
+		LocationCode: verda.LocationFIN01,
+		Network:      network,
+		Subnet:       subnet,
+		PrivateIP:    privateIP,
+		PublicIP:     publicIP,
+	}
+}
+
+func TestCreateOptionsRequestNetworkUnsetIsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	req, err := networkTestOptions("", "", "", "").request()
+	if err != nil {
+		t.Fatalf("request() returned error: %v", err)
+	}
+	if req.Network != "" || req.Subnet != "" || req.PrivateIP != nil || req.PublicIP != nil {
+		t.Fatalf("expected no network fields, got %+v", req)
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"network", "subnet", "private_ip", "public_ip"} {
+		if strings.Contains(string(body), `"`+key+`"`) {
+			t.Fatalf("payload must not contain %q: %s", key, body)
+		}
+	}
+}
+
+func TestCreateOptionsRequestNetwork(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name                       string
+		network, subnet, priv, pub string
+		wantPriv, wantPub          string
+		wantNetwork, wantSubnet    string
+		wantErr                    string
+	}{
+		{name: "network defaults to auto", network: "pn_1", wantPriv: "auto", wantPub: "auto", wantNetwork: "pn_1"},
+		{name: "subnet defaults to auto", subnet: "sn_1", wantPriv: "auto", wantPub: "auto", wantSubnet: "sn_1"},
+		{name: "explicit private ip", network: "pn_1", subnet: "sn_1", priv: "10.0.0.5", pub: "auto", wantPriv: "10.0.0.5", wantPub: "auto", wantNetwork: "pn_1", wantSubnet: "sn_1"},
+		{name: "no public ip", network: "pn_1", priv: "auto", pub: "none", wantPriv: "auto", wantPub: "none", wantNetwork: "pn_1"},
+		{name: "classic ips only", priv: "none", pub: "auto", wantPriv: "none", wantPub: "auto"},
+		{name: "spaces are trimmed", network: " pn_1 ", priv: " 10.0.0.5 ", pub: " none ", wantPriv: "10.0.0.5", wantPub: "none", wantNetwork: "pn_1"},
+		{name: "private only", priv: "auto", wantErr: "--private-ip requires --public-ip"},
+		{name: "public only", pub: "auto", wantErr: "--public-ip requires --private-ip"},
+		{name: "both none", priv: "none", pub: "none", wantErr: "--private-ip none requires --public-ip auto"},
+		{name: "none with explicit public", priv: "none", pub: "203.0.113.4", wantErr: "--private-ip none requires --public-ip auto"},
+		{name: "network with private none", network: "pn_1", priv: "none", pub: "auto", wantErr: "--network and --subnet require a private address"},
+		{name: "network with only private none", network: "pn_1", priv: "none", wantErr: "--network and --subnet require a private address"},
+		{name: "subnet with private none", subnet: "sn_1", priv: "none", pub: "auto", wantErr: "--network and --subnet require a private address"},
+		{name: "subnet with only private none", subnet: "sn_1", priv: "none", wantErr: "--network and --subnet require a private address"},
+		{name: "bad private ip alone", priv: "10.0.0", wantErr: "invalid --private-ip"},
+		{name: "bad private ip", network: "pn_1", priv: "10.0.0", pub: "auto", wantErr: "invalid --private-ip"},
+		{name: "ipv6 public ip", network: "pn_1", priv: "auto", pub: "::1", wantErr: "invalid --public-ip"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			req, err := networkTestOptions(tt.network, tt.subnet, tt.priv, tt.pub).request()
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("request() returned error: %v", err)
+			}
+			if req.PrivateIP == nil || string(*req.PrivateIP) != tt.wantPriv {
+				t.Fatalf("private ip = %v, want %q", req.PrivateIP, tt.wantPriv)
+			}
+			if req.PublicIP == nil || string(*req.PublicIP) != tt.wantPub {
+				t.Fatalf("public ip = %v, want %q", req.PublicIP, tt.wantPub)
+			}
+			if req.Network != tt.wantNetwork || req.Subnet != tt.wantSubnet {
+				t.Fatalf("network/subnet = %q/%q, want %q/%q", req.Network, req.Subnet, tt.wantNetwork, tt.wantSubnet)
+			}
+		})
+	}
+}
+
+func TestCreateNetworkErrorSuggestionsAreValid(t *testing.T) {
+	t.Parallel()
+
+	// Each row is a rejected flag set with the value from its error message filled in.
+	for _, tt := range []struct{ network, subnet, priv, pub string }{
+		{subnet: "sn_1", priv: "auto", pub: "none"},
+		{network: "pn_1", priv: "auto", pub: "203.0.113.4"},
+		{subnet: "sn_1", priv: "10.0.0.5", pub: "auto"},
+		{priv: "auto", pub: "none"},
+		{priv: "10.0.0.5", pub: "auto"},
+	} {
+		if _, err := networkTestOptions(tt.network, tt.subnet, tt.priv, tt.pub).request(); err != nil {
+			t.Errorf("%+v is rejected: %v", tt, err)
+		}
+	}
+}
+
+func networkCreateArgs(extra ...string) []string {
+	return append([]string{
+		"--kind", "gpu", "--instance-type", "1V100.6V", "--os", "ubuntu-24.04",
+		"--hostname", "gpu-runner", "--wait=false",
+	}, extra...)
+}
+
+func TestCreateNetworkFlagsWire(t *testing.T) {
+	t.Parallel()
+
+	tmplPath := filepath.Join(t.TempDir(), "net.yaml")
+	if err := os.WriteFile(tmplPath, []byte("resource: vm\nlocation: FIN-03\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	network := []string{"--network", "pn_1", "--subnet", "sn_1", "--private-ip", "10.0.0.5", "--public-ip", "203.0.113.4"}
+	for _, tc := range []struct {
+		name, location string
+		args           []string
+	}{
+		{"flags", "FIN-02", append([]string{"--location", "FIN-02"}, network...)},
+		{"template", "FIN-03", append([]string{"--from", tmplPath}, network...)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var got map[string]any
+			mux := baseMux()
+			mux.HandleFunc("POST /instances", func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewDecoder(r.Body).Decode(&got)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"id":"inst-net"}`))
+			})
+			h := newTestHarness(t, mux)
+			cmd := NewCmdCreate(h.Factory, h.IOStreams)
+			cmd.SetArgs(networkCreateArgs(tc.args...))
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			for key, want := range map[string]string{
+				"network": "pn_1", "subnet": "sn_1", "private_ip": "10.0.0.5", "public_ip": "203.0.113.4",
+				"location_code": tc.location,
+			} {
+				if got[key] != want {
+					t.Errorf("%s = %v, want %q", key, got[key], want)
+				}
+			}
+		})
+	}
+}
+
+func TestCreateRejectsInvalidNetworkFlags(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"blank network", []string{"--network", ""}, "--network: a value is required"},
+		{"blank subnet", []string{"--network", "pn_1", "--subnet", " "}, "--subnet: a value is required"},
+		{"blank private ip", []string{"--network", "pn_1", "--private-ip", ""}, "--private-ip: a value is required"},
+		{"blank public ip", []string{"--network", "pn_1", "--public-ip", ""}, "--public-ip: a value is required"},
+		{"checked before template", []string{"--from", "./absent.yaml", "--private-ip", "auto"}, "--private-ip requires --public-ip"},
+		{"conflict checked before template", []string{"--from", "./absent.yaml", "--network", "pn_1", "--private-ip", "none", "--public-ip", "auto"}, "--network and --subnet require a private address"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mux := baseMux()
+			mux.HandleFunc("POST /instances", func(http.ResponseWriter, *http.Request) { t.Error("invalid request reached the API") })
+			h := newTestHarness(t, mux)
+			cmd := NewCmdCreate(h.Factory, h.IOStreams)
+			cmd.SetArgs(networkCreateArgs(tc.args...))
+			err := cmd.Execute()
+			var usage *cmdutil.UsageError
+			if !errors.As(err, &usage) || !strings.Contains(usage.Message(), tc.want) {
+				t.Fatalf("expected a usage error containing %q, got %v", tc.want, err)
+			}
+			if classified := cmdutil.ClassifyError(err); classified.Code != "VALIDATION_ERROR" || classified.ExitCode != cmdutil.ExitBadArgs {
+				t.Fatalf("unexpected agent error %+v", classified)
+			}
+		})
+	}
+}
+
+func TestDeploymentSummaryShowsNetwork(t *testing.T) {
+	t.Parallel()
+
+	summary := renderDeploymentSummary(networkTestOptions("pn_1", "sn_1", "", ""), &apiCache{})
+	for _, want := range []string{"pn_1", "sn_1", "Private IP   auto", "Public IP    auto"} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary misses %q:\n%s", want, summary)
+		}
+	}
+	if summary := renderDeploymentSummary(networkTestOptions("", "", "", ""), &apiCache{}); strings.Contains(summary, "Network") {
+		t.Errorf("summary must omit an unset network:\n%s", summary)
+	}
+}

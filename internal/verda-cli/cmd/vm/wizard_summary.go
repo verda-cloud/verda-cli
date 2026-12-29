@@ -167,6 +167,8 @@ func renderDeploymentSummary(opts *createOptions, cache *apiCache) string {
 		fmt.Fprintf(&b, "  %s  %d key(s)\n\n", accent.Render("SSH Keys"), len(opts.SSHKeyIDs))
 	}
 
+	writeNetworkSummary(&b, opts, accent.Render("Network"))
+
 	// Cost breakdown.
 	fmt.Fprintf(&b, "  %s\n", dim.Render(strings.Repeat("─", 50)))
 	fmt.Fprintf(&b, "  %-40s %s\n", "Compute total", fmt.Sprintf("$%.4f/hr", computeHourly))
@@ -177,4 +179,23 @@ func renderDeploymentSummary(opts *createOptions, cache *apiCache) string {
 	fmt.Fprintf(&b, "  %s\n", dim.Render(cmdutil.PriceDisclaimer))
 
 	return b.String()
+}
+
+func writeNetworkSummary(b *strings.Builder, opts *createOptions, heading string) {
+	var req verda.CreateInstanceRequest
+	if err := opts.applyNetwork(&req); err != nil || req.PrivateIP == nil {
+		return
+	}
+	fmt.Fprintf(b, "  %s\n", heading)
+	for _, line := range []struct{ label, value string }{
+		{"Network", req.Network},
+		{"Subnet", req.Subnet},
+		{"Private IP", req.PrivateIP.String()},
+		{"Public IP", req.PublicIP.String()},
+	} {
+		if line.value != "" {
+			fmt.Fprintf(b, "    %-12s %s\n", line.label, line.value)
+		}
+	}
+	fmt.Fprintln(b)
 }

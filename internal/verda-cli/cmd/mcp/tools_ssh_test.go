@@ -187,3 +187,32 @@ func TestAddSSHKeyOmitsZeroCreatedAt(t *testing.T) {
 		t.Errorf("created key id missing from the result:\n%s", got)
 	}
 }
+
+func TestGetSSHCommandWithoutPublicIP(t *testing.T) {
+	t.Parallel()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /oauth2/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "test-token", "token_type": "Bearer"})
+	})
+	mux.HandleFunc("GET /instances/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"inst-1","hostname":"x","status":"offline","ip":null,"private_ip":"10.0.0.5"}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client, err := verda.NewClient(verda.WithBaseURL(srv.URL), verda.WithClientID("test-id"), verda.WithClientSecret("test-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := NewServer(client).handleGetSSHCommand(context.Background(), callReq("get_ssh_command", map[string]any{"id_or_hostname": "inst-1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `instance "x" has no public IP (status: offline); its private IP is 10.0.0.5`
+	if got := resultText(t, res); !res.IsError || got != want {
+		t.Fatalf("got %q (error: %v), want %q", got, res.IsError, want)
+	}
+}

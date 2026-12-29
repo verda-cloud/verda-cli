@@ -142,7 +142,7 @@ func (s *Server) handleGetSSHCommand(ctx context.Context, req mcp.CallToolReques
 	}
 
 	if inst.IP == nil || *inst.IP == "" {
-		return mcp.NewToolResultError(fmt.Sprintf("instance %q has no IP address (status: %s)", inst.Hostname, inst.Status)), nil
+		return mcp.NewToolResultError(cmdutil.NoPublicIPError(inst).Error()), nil
 	}
 
 	cmd := fmt.Sprintf("ssh %s@%s", user, *inst.IP)

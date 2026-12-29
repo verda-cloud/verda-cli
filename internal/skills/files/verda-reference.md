@@ -69,6 +69,8 @@ All commands: `--agent -o json` (except `verda ssh` and `verda auth show`).
 
 **Optional flags:** `--location` (default FIN-01), `--ssh-key` (repeatable, takes ID), `--is-spot`, `--os-volume-size` (GiB), `--storage-size` (GiB), `--storage-type` (NVMe/HDD), `--startup-script` (ID), `--contract` (PAY_AS_YOU_GO/SPOT/LONG_TERM), `--from` (template name), `--wait`, `--wait-timeout` (use 2m)
 
+**Private network flags (optional):** `--network` (`pn_...`, from `network list -o json`), `--subnet` (`sn_...`, from `network subnet list --network <id> -o json`; must be in the VM's `--location`), `--private-ip` and `--public-ip` (`auto`, `none` or an IPv4 address; pass both or neither, both default to `auto` with `--network`/`--subnet`). `--private-ip auto` or an address without `--network`/`--subnet` uses the project's default network and its default subnet in the VM's location. A literal `--public-ip` must be an address reserved by the project, with the feature enabled for it. Blank values and bad combinations are `VALIDATION_ERROR` (exit 2).
+
 **Confidential-compute launch inputs (CC instance types only, raw byte files of exact size):** AMD SEV-SNP: `--host-data-file` (32 B, reflected in the attestation report), `--id-block-file` (96 B) + `--id-auth-file` (4096 B, always together), `--author-key-enabled`, `--expected-launch-digest` (96 hex, local check). Intel TDX: `--mr-config-id-file`, `--mr-owner-file`, `--mr-owner-config-file` (48 B each). SNP and TDX flags cannot be mixed; the API rejects them on non-CC types or the wrong vendor with 400. Bad files are `VALIDATION_ERROR` (exit 2) in agent mode.
 
 **Agent-mode wait semantics:** in `--agent` mode, `vm create` and `vm action` return immediately after the API accepts the request (`status: "accepted"`). Add `--wait` to poll until the target state; the result then reports `completed`, or an error if the transition fails.
@@ -79,7 +81,7 @@ Hibernate is deprecated and will be removed in a future version. It discontinues
 
 | Command | Key Flags |
 |---------|-----------|
-| `verda vm list -o json` | `--status`, `--location`. Fields: `id`, `hostname`, `status`, `instance_type`, `location`, `ip`, `price_per_hour` |
+| `verda vm list -o json` | `--status`, `--location`. Fields: `id`, `hostname`, `status`, `instance_type`, `location`, `ip` (null without a public IP), `private_ip`, `price_per_hour` |
 | `verda vm describe <id> -o json` | — |
 | `verda vm start <id> --wait` | `--yes` in agent mode |
 | `verda vm shutdown <id> --wait` | `--yes` in agent mode. Alias: `stop` |

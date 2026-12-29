@@ -85,6 +85,11 @@ type createOptions struct {
 	IsSpot          bool
 	Coupon          string
 
+	Network   string
+	Subnet    string
+	PrivateIP string
+	PublicIP  string
+
 	OSVolumeName              string
 	OSVolumeSize              int
 	OSVolumeOnSpotDiscontinue string
@@ -155,6 +160,13 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 			  --hostname gpu-runner \
 			  --ssh-key ssh_key_123
 
+			# Attach to a private network; the subnet must be in the VM's location
+			# (private and public IP default to auto)
+			verda vm create --kind gpu --instance-type 1H200.141S.44V \
+			  --os ubuntu-24.04-cuda-13.0-open-docker --hostname bench-1 \
+			  --location FIN-03 --ssh-key ssh_key_123 \
+			  --network pn_123 --subnet sn_456
+
 			# Create a confidential VM from a template, with raw SEV-SNP launch files
 			verda vm create --from snp-vm --host-data-file host-data.bin \
 			  --id-block-file id-block.bin --id-auth-file id-auth.bin
@@ -194,6 +206,10 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 	flags.BoolVar(&opts.IsSpot, "is-spot", false, "Request a spot instance")
 	flags.BoolVar(&opts.IsSpot, "spot", false, "Alias of --is-spot")
 	flags.StringVar(&opts.Coupon, "coupon", "", "Coupon code to apply to the instance creation")
+	flags.StringVar(&opts.Network, "network", "", "Private network ID (pn_...) to attach the VM to; defaults --private-ip and --public-ip to auto")
+	flags.StringVar(&opts.Subnet, "subnet", "", "Subnet ID (sn_...) in the private network; must be in the VM's --location; defaults --private-ip and --public-ip to auto")
+	flags.StringVar(&opts.PrivateIP, "private-ip", "", "Private IP: auto, none, or an IPv4 address; must be paired with --public-ip")
+	flags.StringVar(&opts.PublicIP, "public-ip", "", "Public IP: auto, none, or an IPv4 address reserved by the project (if this feature is enabled for it); must be paired with --private-ip")
 	flags.StringVar(&opts.OSVolumeName, "os-volume-name", "", "Name of the OS volume to create; requires --os-volume-size")
 	flags.IntVar(&opts.OSVolumeSize, "os-volume-size", 0, "Size of the OS volume in GiB; required if any other --os-volume-* flag is set")
 	flags.StringVar(&opts.OSVolumeOnSpotDiscontinue, "os-volume-on-spot-discontinue", "", "Spot discontinue policy for the OS volume: keep_detached, move_to_trash, or delete_permanently; requires --os-volume-size and --is-spot")
@@ -220,6 +236,9 @@ func runCreate(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStream
 	}
 	for _, w := range warnings {
 		_, _ = fmt.Fprintf(ioStreams.ErrOut, "Warning: %s\n", w)
+	}
+	if err := opts.validateNetworkFlags(cmd.Flags().Changed); err != nil {
+		return cmdutil.UsageErrorf(cmd, "%v", err)
 	}
 	client, err := f.InstanceCreateClient()
 	if err != nil {
@@ -369,11 +388,81 @@ func (o *createOptions) request() (verda.CreateInstanceRequest, error) {
 		}
 	}
 
+	if err := o.applyNetwork(&req); err != nil {
+		return verda.CreateInstanceRequest{}, err
+	}
+
 	if err := req.Validate(); err != nil {
 		return verda.CreateInstanceRequest{}, err
 	}
 
 	return req, nil
+}
+
+// validateNetworkFlags runs before the template and wizard; neither sets these fields.
+func (o *createOptions) validateNetworkFlags(changed func(string) bool) error {
+	for _, flag := range []struct{ name, value string }{
+		{"network", o.Network},
+		{"subnet", o.Subnet},
+		{"private-ip", o.PrivateIP},
+		{"public-ip", o.PublicIP},
+	} {
+		if changed(flag.name) && strings.TrimSpace(flag.value) == "" {
+			return fmt.Errorf("--%s: a value is required", flag.name)
+		}
+	}
+	return o.applyNetwork(&verda.CreateInstanceRequest{})
+}
+
+// applyNetwork leaves req unchanged when no network flag is set.
+func (o *createOptions) applyNetwork(req *verda.CreateInstanceRequest) error {
+	network := strings.TrimSpace(o.Network)
+	subnet := strings.TrimSpace(o.Subnet)
+	private := verda.IPAllocation(strings.TrimSpace(o.PrivateIP))
+	public := verda.IPAllocation(strings.TrimSpace(o.PublicIP))
+	attached := network != "" || subnet != ""
+
+	if private == "" && public == "" {
+		if !attached {
+			return nil
+		}
+		private, public = verda.IPAllocAuto, verda.IPAllocAuto
+	}
+	if err := validateIPFlags(attached, private, public); err != nil {
+		return err
+	}
+
+	req.Network = network
+	req.Subnet = subnet
+	req.PrivateIP = &private
+	req.PublicIP = &public
+	return nil
+}
+
+func validateIPFlags(attached bool, private, public verda.IPAllocation) error {
+	// First, so that a missing --public-ip is not reported for a pair that can never be valid.
+	if attached && private == verda.IPAllocNone {
+		return errors.New("--network and --subnet require a private address: use --private-ip auto or an IPv4 address, together with --public-ip")
+	}
+	if private != "" {
+		if err := private.Validate(); err != nil {
+			return fmt.Errorf("invalid --private-ip: %w", err)
+		}
+	}
+	if public != "" {
+		if err := public.Validate(); err != nil {
+			return fmt.Errorf("invalid --public-ip: %w", err)
+		}
+	}
+	switch {
+	case private == "":
+		return errors.New("--public-ip requires --private-ip, for example --private-ip auto")
+	case public == "":
+		return errors.New("--private-ip requires --public-ip, for example --public-ip auto")
+	case private == verda.IPAllocNone && public != verda.IPAllocAuto:
+		return errors.New("--private-ip none requires --public-ip auto")
+	}
+	return nil
 }
 
 func (o *createOptions) descriptionValue() string {

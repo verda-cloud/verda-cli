@@ -16,6 +16,7 @@ package vm
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -104,6 +105,24 @@ func TestRenderInstanceCardRunningShowsSSH(t *testing.T) {
 	// Running instances with IP should show ssh hint.
 	if len(card) == 0 {
 		t.Fatal("empty card")
+	}
+}
+
+func TestRenderInstanceCardShowsNetwork(t *testing.T) {
+	t.Parallel()
+
+	inst := &verda.Instance{
+		ID: "inst-net", PrivateIP: new("10.0.0.5"), PrivateNetworkID: new("pn_1"), SubnetID: new("sn_1"),
+	}
+	card := renderInstanceCard(inst)
+	for label, value := range map[string]string{"Private IP": "10.0.0.5", "Network": "pn_1", "Subnet": "sn_1"} {
+		found := false
+		for line := range strings.Lines(card) {
+			found = found || (strings.Contains(line, label) && strings.Contains(line, value))
+		}
+		if !found {
+			t.Errorf("card misses %s %s:\n%s", label, value, card)
+		}
 	}
 }
 

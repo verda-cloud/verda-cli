@@ -96,6 +96,15 @@ func renderInstanceCard(inst *verda.Instance, volumes ...verda.Volume) string {
 	if inst.IP != nil && *inst.IP != "" {
 		lines = append(lines, struct{ label, value string }{"IP Address", *inst.IP})
 	}
+	if inst.PrivateIP != nil && *inst.PrivateIP != "" {
+		lines = append(lines, struct{ label, value string }{"Private IP", *inst.PrivateIP})
+	}
+	if inst.PrivateNetworkID != nil && *inst.PrivateNetworkID != "" {
+		lines = append(lines, struct{ label, value string }{"Network", *inst.PrivateNetworkID})
+	}
+	if inst.SubnetID != nil && *inst.SubnetID != "" {
+		lines = append(lines, struct{ label, value string }{"Subnet", *inst.SubnetID})
+	}
 
 	var b strings.Builder
 	_, _ = fmt.Fprintf(&b, "\n%s\n\n", header)
