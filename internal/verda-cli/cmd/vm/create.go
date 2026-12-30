@@ -165,7 +165,7 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 			verda vm create --kind gpu --instance-type 1H200.141S.44V \
 			  --os ubuntu-24.04-cuda-13.0-open-docker --hostname bench-1 \
 			  --location FIN-03 --ssh-key ssh_key_123 \
-			  --network pn_123 --subnet sn_456
+			  --subnet sn_456
 
 			# Create a confidential VM from a template, with raw SEV-SNP launch files
 			verda vm create --from snp-vm --host-data-file host-data.bin \
@@ -206,8 +206,8 @@ func NewCmdCreate(f cmdutil.Factory, ioStreams cmdutil.IOStreams) *cobra.Command
 	flags.BoolVar(&opts.IsSpot, "is-spot", false, "Request a spot instance")
 	flags.BoolVar(&opts.IsSpot, "spot", false, "Alias of --is-spot")
 	flags.StringVar(&opts.Coupon, "coupon", "", "Coupon code to apply to the instance creation")
-	flags.StringVar(&opts.Network, "network", "", "Private network ID (pn_...) to attach the VM to; defaults --private-ip and --public-ip to auto")
-	flags.StringVar(&opts.Subnet, "subnet", "", "Subnet ID (sn_...) in the private network; must be in the VM's --location; defaults --private-ip and --public-ip to auto")
+	flags.StringVar(&opts.Network, "network", "", "Private network ID (pn_...); uses its default subnet in the VM's --location; not needed with --subnet; defaults --private-ip and --public-ip to auto")
+	flags.StringVar(&opts.Subnet, "subnet", "", "Private network subnet ID (sn_...); must be in the VM's --location; defaults --private-ip and --public-ip to auto")
 	flags.StringVar(&opts.PrivateIP, "private-ip", "", "Private IP: auto, none, or an IPv4 address; must be paired with --public-ip")
 	flags.StringVar(&opts.PublicIP, "public-ip", "", "Public IP: auto, none, or an IPv4 address reserved by the project (if this feature is enabled for it); must be paired with --private-ip")
 	flags.StringVar(&opts.OSVolumeName, "os-volume-name", "", "Name of the OS volume to create; requires --os-volume-size")

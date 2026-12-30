@@ -92,12 +92,12 @@ Attach the VM to a private network created with `verda network create` (beta).
 # --private-ip and --public-ip default to auto when --network or --subnet is given
 verda vm create --kind gpu --instance-type 1H200.141S.44V --os ubuntu-24.04-cuda-13.0-open-docker \
   --hostname bench-1 --location FIN-03 --ssh-key ssh_key_123 \
-  --network pn_123 --subnet sn_456
+  --subnet sn_456
 
 # Fixed private address, no public address
 verda vm create --kind gpu --instance-type 1H200.141S.44V --os ubuntu-24.04-cuda-13.0-open-docker \
   --hostname bench-2 --location FIN-03 --ssh-key ssh_key_123 \
-  --network pn_123 --subnet sn_456 --private-ip 10.0.0.5 --public-ip none
+  --subnet sn_456 --private-ip 10.0.0.5 --public-ip none
 ```
 
 The subnet must be in the VM's `--location` (default FIN-01). A literal `--public-ip` must be an address that the project reserved, and the API must have this feature enabled for the project. The API checks both.
@@ -106,6 +106,8 @@ Rules (the CLI checks the flags before the wizard and the API call):
 
 - A flag that is passed must have a value.
 - `--private-ip` and `--public-ip` go together. Each is `auto`, `none` or an IPv4 address.
+- `--subnet` is enough: it identifies the network. The API rejects a `--network` that the subnet does not belong to.
+- `--network` without `--subnet` uses the network's default subnet in the VM's location.
 - With `--network` or `--subnet` and no IP flag, both default to `auto`.
 - `--private-ip none` needs `--public-ip auto`, and cannot be used with `--network` or `--subnet`.
 - `--private-ip auto` or an address without `--network` and `--subnet` puts the VM in the project's default network, in its default subnet for the VM's location.

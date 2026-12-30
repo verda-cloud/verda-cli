@@ -12,7 +12,7 @@ verda network subnet delete "$SUBNET_ID" --network "$NETWORK_ID"
 verda network delete "$NETWORK_ID"
 ```
 
-To create a VM in the network, use `verda vm create --location FIN-03 --network "$NETWORK_ID" --subnet "$SUBNET_ID"`: see the [vm README](../vm/README.md#private-network).
+To create a VM in the network, use `verda vm create --location FIN-03 --subnet "$SUBNET_ID"`: see the [vm README](../vm/README.md#private-network).
 
 ## Agent Mode
 
