@@ -16,7 +16,10 @@ package ssh
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 
@@ -233,5 +236,37 @@ func TestSSHCommandRejectsTwoArgs(t *testing.T) {
 	err := root.Execute()
 	if err == nil {
 		t.Fatal("expected error for two positional args")
+	}
+}
+
+func TestSSHWithoutPublicIP(t *testing.T) {
+	t.Parallel()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /oauth2/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "test-token", "token_type": "Bearer"})
+	})
+	mux.HandleFunc("GET /instances", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":"inst-1","hostname":"x","status":"running","ip":null,"private_ip":"10.0.0.5"}]`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client, err := verda.NewClient(verda.WithBaseURL(srv.URL), verda.WithClientID("test-id"), verda.WithClientSecret("test-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	f := cmdutil.NewTestFactory(nil)
+	f.ClientOverride = client
+	cmd := NewCmdSSH(f, cmdutil.IOStreams{Out: &buf, ErrOut: &buf})
+	cmd.SetArgs([]string{"x"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+
+	want := `instance "x" has no public IP (status: running); its private IP is 10.0.0.5`
+	if err := cmd.Execute(); err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %q", err, want)
 	}
 }

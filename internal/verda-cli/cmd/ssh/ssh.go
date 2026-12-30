@@ -144,7 +144,7 @@ func runSSH(cmd *cobra.Command, f cmdutil.Factory, ioStreams cmdutil.IOStreams, 
 	}
 
 	if inst.IP == nil || *inst.IP == "" {
-		return fmt.Errorf("instance %q has no IP address assigned", inst.Hostname)
+		return cmdutil.NoPublicIPError(inst)
 	}
 
 	ip := *inst.IP

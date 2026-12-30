@@ -6,7 +6,7 @@ Parent command for creating and managing Verda Cloud VM instances (GPU and CPU).
 
 | Command | Description | Key Flags |
 |---------|-------------|-----------|
-| `verda vm create` | Create a VM instance | `--kind`, `--instance-type`, `--os`, `--hostname`, `--location`, `--is-spot`, `--contract`, `--ssh-key`, `--os-volume-size`, `--storage-size`, `--volume`, `--existing-volume`, `--startup-script`, `--coupon`, `--description`, `--pricing`, `--from`, `--host-data-file`, `--id-block-file`, `--id-auth-file`, `--author-key-enabled`, `--expected-launch-digest`, `--mr-config-id-file`, `--mr-owner-file`, `--mr-owner-config-file` |
+| `verda vm create` | Create a VM instance | `--kind`, `--instance-type`, `--os`, `--hostname`, `--location`, `--is-spot`, `--contract`, `--ssh-key`, `--os-volume-size`, `--storage-size`, `--volume`, `--existing-volume`, `--startup-script`, `--coupon`, `--network`, `--subnet`, `--private-ip`, `--public-ip`, `--description`, `--pricing`, `--from`, `--host-data-file`, `--id-block-file`, `--id-auth-file`, `--author-key-enabled`, `--expected-launch-digest`, `--mr-config-id-file`, `--mr-owner-file`, `--mr-owner-config-file` |
 | `verda vm list` | List VM instances | `--status`, `--location` |
 | `verda vm describe` | Show instance details | _(positional ID or interactive picker)_ |
 | `verda vm availability` | Show instance type pricing + availability | `--location`, `--type`, `--kind`, `--spot` |
@@ -69,7 +69,6 @@ verda vm create \
   --hostname my-vm \
   --existing-volume vol_abc123 \
   --volume data:500:NVMe:FIN-03:move_to_trash --is-spot
-```
 
 # Confidential VM with customer launch inputs (AMD SEV-SNP); files hold raw bytes of the exact size
 verda vm create \
@@ -84,6 +83,37 @@ verda vm create \
 # Intel TDX instance types take the three MR files instead
 verda vm create --from tdx-vm --mr-config-id-file mrconfigid.bin --mr-owner-file mrowner.bin --mr-owner-config-file mrownerconfig.bin
 ```
+
+### Private network
+
+Attach the VM to a private network created with `verda network create` (beta).
+
+```bash
+# --private-ip and --public-ip default to auto when --network or --subnet is given
+verda vm create --kind gpu --instance-type 1H200.141S.44V --os ubuntu-24.04-cuda-13.0-open-docker \
+  --hostname bench-1 --location FIN-03 --ssh-key ssh_key_123 \
+  --subnet sn_456
+
+# Fixed private address, no public address
+verda vm create --kind gpu --instance-type 1H200.141S.44V --os ubuntu-24.04-cuda-13.0-open-docker \
+  --hostname bench-2 --location FIN-03 --ssh-key ssh_key_123 \
+  --subnet sn_456 --private-ip 10.0.0.5 --public-ip none
+```
+
+The subnet must be in the VM's `--location` (default FIN-01). A literal `--public-ip` must be an address that the project reserved, and the API must have this feature enabled for the project. The API checks both.
+
+Rules (the CLI checks the flags before the wizard and the API call):
+
+- A flag that is passed must have a value.
+- `--private-ip` and `--public-ip` go together. Each is `auto`, `none` or an IPv4 address.
+- `--subnet` is enough: it identifies the network. The API rejects a `--network` that the subnet does not belong to.
+- `--network` without `--subnet` uses the network's default subnet in the VM's location.
+- With `--network` or `--subnet` and no IP flag, both default to `auto`.
+- `--private-ip none` needs `--public-ip auto`, and cannot be used with `--network` or `--subnet`.
+- `--private-ip auto` or an address without `--network` and `--subnet` puts the VM in the project's default network, in its default subnet for the VM's location.
+- In a location that supports only private networks, the API attaches the VM to a private network even with `--private-ip none`.
+
+`--output json` of `vm create`, `vm list` and `vm describe` shows `ip` (public), `private_ip`, `private_network_id` and `subnet_id`.
 
 ### Launch security files
 

@@ -23,6 +23,7 @@ import (
 	"github.com/verda-cloud/verda-cli/pkg/tui"
 	tuitesting "github.com/verda-cloud/verda-cli/pkg/tui/testing"
 	"github.com/verda-cloud/verda-cli/pkg/tui/wizard"
+	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 )
 
 // The predicates in helpers.go are the single classification point main.go
@@ -94,5 +95,28 @@ func TestIsCPUInstanceType(t *testing.T) {
 		if got := IsCPUInstanceType(tt.instanceType); got != tt.want {
 			t.Errorf("IsCPUInstanceType(%q) = %v, want %v", tt.instanceType, got, tt.want)
 		}
+	}
+}
+
+func TestNoPublicIPError(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name      string
+		status    string
+		privateIP *string
+		want      string
+	}{
+		{"no address", verda.StatusOffline, nil, `instance "x" has no public IP (status: offline)`},
+		{"empty private address", verda.StatusOffline, new(""), `instance "x" has no public IP (status: offline)`},
+		{"private address", verda.StatusRunning, new("10.0.0.5"), `instance "x" has no public IP (status: running); its private IP is 10.0.0.5`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := NoPublicIPError(&verda.Instance{Hostname: "x", Status: tt.status, PrivateIP: tt.privateIP})
+			if err.Error() != tt.want {
+				t.Fatalf("got %q, want %q", err, tt.want)
+			}
+		})
 	}
 }

@@ -121,6 +121,8 @@ func renderDeploymentSummary(opts *createOptions, cache *apiCache) string {
 		volDetails = append(volDetails, volDetail{name, vType, size, unitP, hourly})
 	}
 
+	networkIDs, ips := networkSummary(opts)
+
 	var b strings.Builder
 
 	// Print summary.
@@ -143,7 +145,7 @@ func renderDeploymentSummary(opts *createOptions, cache *apiCache) string {
 		computePriceStr = fmt.Sprintf("$%.4f/hr", computeHourly)
 	}
 	fmt.Fprintf(&b, "    %-40s %s\n", instLabel, priceStyle.Render(computePriceStr))
-	fmt.Fprintf(&b, "    %s\n\n", dim.Render(opts.LocationCode))
+	fmt.Fprintf(&b, "    %s\n\n", dim.Render(opts.LocationCode+networkIDs))
 
 	// OS.
 	fmt.Fprintf(&b, "  %s\n", accent.Render("Operating System"))
@@ -164,7 +166,13 @@ func renderDeploymentSummary(opts *createOptions, cache *apiCache) string {
 
 	// SSH keys.
 	if len(opts.SSHKeyIDs) > 0 {
-		fmt.Fprintf(&b, "  %s  %d key(s)\n\n", accent.Render("SSH Keys"), len(opts.SSHKeyIDs))
+		fmt.Fprintf(&b, "  %s  %d key(s)\n", accent.Render("SSH Keys"), len(opts.SSHKeyIDs))
+	}
+	// The IPs replace the blank row: one more row would push the billing mode off an 80x24 terminal.
+	if ips != "" {
+		fmt.Fprintf(&b, "  %s       %s\n", accent.Render("IPs"), ips)
+	} else if len(opts.SSHKeyIDs) > 0 {
+		fmt.Fprintln(&b)
 	}
 
 	// Cost breakdown.
@@ -177,4 +185,19 @@ func renderDeploymentSummary(opts *createOptions, cache *apiCache) string {
 	fmt.Fprintf(&b, "  %s\n", dim.Render(cmdutil.PriceDisclaimer))
 
 	return b.String()
+}
+
+// networkSummary returns the location-line suffix and the IPs text; both are empty without network flags.
+func networkSummary(opts *createOptions) (ids, ips string) {
+	var req verda.CreateInstanceRequest
+	if err := opts.applyNetwork(&req); err != nil || req.PrivateIP == nil {
+		return "", ""
+	}
+	switch {
+	case req.Network != "" && req.Subnet != "":
+		ids = "  " + req.Network + " / " + req.Subnet
+	case req.Network != "" || req.Subnet != "":
+		ids = "  " + req.Network + req.Subnet
+	}
+	return ids, fmt.Sprintf("private %s, public %s", req.PrivateIP, req.PublicIP)
 }

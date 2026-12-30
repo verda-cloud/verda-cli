@@ -26,6 +26,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/verda-cloud/verda-cli/pkg/tui"
+	"github.com/verda-cloud/verdacloud-sdk-go/pkg/verda"
 )
 
 // IsPromptCancel reports whether err represents a clean prompter exit
@@ -141,4 +142,12 @@ func RequireNoArguments(c *cobra.Command, args []string) {
 // (CPU.4V.16G, CPU-TURIN.4V.16G). GPU types start with their GPU count.
 func IsCPUInstanceType(instanceType string) bool {
 	return strings.HasPrefix(strings.ToUpper(instanceType), "CPU")
+}
+
+func NoPublicIPError(inst *verda.Instance) error {
+	msg := fmt.Sprintf("instance %q has no public IP (status: %s)", inst.Hostname, inst.Status)
+	if inst.PrivateIP != nil && *inst.PrivateIP != "" {
+		msg += "; its private IP is " + *inst.PrivateIP
+	}
+	return errors.New(msg)
 }
