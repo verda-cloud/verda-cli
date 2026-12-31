@@ -28,6 +28,7 @@ import (
 func (s *Server) registerSSHTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_ssh_keys",
+			readOnlyTool(),
 			mcp.WithDescription("List SSH keys. Use 'search' to filter by name or email to quickly find a specific key instead of listing all."),
 			mcp.WithString("search", mcp.Description("Filter keys by name (case-insensitive substring match)")),
 		),
@@ -36,6 +37,7 @@ func (s *Server) registerSSHTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("add_ssh_key",
+			mutatingTool(),
 			mcp.WithDescription("Add a new SSH public key to the Verda Cloud account"),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Name for the SSH key")),
 			mcp.WithString("public_key", mcp.Required(), mcp.Description("SSH public key content (e.g. ssh-ed25519 AAAA...)")),
@@ -45,6 +47,7 @@ func (s *Server) registerSSHTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("get_ssh_command",
+			readOnlyTool(),
 			mcp.WithDescription("Get the SSH command to connect to a VM instance"),
 			mcp.WithString("id_or_hostname", mcp.Required(), mcp.Description("Instance ID or hostname")),
 			mcp.WithString("user", mcp.Description("SSH user (default root)")),

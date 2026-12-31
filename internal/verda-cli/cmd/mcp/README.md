@@ -48,7 +48,7 @@ Credentials are shared with the CLI — run `verda auth login` first in the same
 | `container_action` | **action-dependent** | `name`, `action` (`pause`/`resume`/`restart`/`purge_queue`/`delete`; required); `confirm`, `wait`, `timeout_ms` (delete) |
 | `scale_container` | **yes, billing** — `confirm:true` required | `name`, `confirm` (required); `min_replicas`, `max_replicas`, `concurrency`, `queue_preset`, `queue_load`, `cpu_util`, `gpu_util`, `scale_up_delay_seconds`, `scale_down_delay_seconds`, `request_ttl_seconds`, `wait`, `wait_timeout_seconds` |
 | `get_container_env` | no | `name` (required) |
-| `set_container_env` | yes (in place) | `name` (required); `env[]`, `env_secrets[]` (at least one) |
+| `set_container_env` | **yes, destructive** (can overwrite values without confirmation) | `name` (required); `env[]`, `env_secrets[]` (at least one) |
 | `unset_container_env` | **yes, destructive** — `confirm:true` required | `name`, `keys[]`, `confirm` (required) |
 | `list_batchjobs` | no | — |
 | `describe_batchjob` | no | `name` (required) |
@@ -58,6 +58,8 @@ Credentials are shared with the CLI — run `verda auth login` first in the same
 | `list_registry_repositories` | no | — |
 | `list_registry_tags` | no | `repository` (required); `limit` |
 | `delete_registry_image` | **yes, destructive** — `confirm:true` required | `target` (`REPOSITORY`, `REPOSITORY:TAG` or `REPOSITORY@DIGEST`), `confirm` (required) |
+
+The MCP server sets `readOnlyHint: true` for tools marked “no” in the Mutating column. It sets `destructiveHint: true` for tools that can delete resources or overwrite values, including action tools that support deletion. Creates, SSH key additions and scaling have both hints set to false. These hints help clients decide when to prompt. The server still enforces the confirmation rules below.
 
 Hibernate is deprecated and will be removed in a future version. It discontinues compute and retains volumes. Retained volumes continue billing.
 

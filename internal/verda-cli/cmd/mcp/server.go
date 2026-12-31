@@ -123,6 +123,22 @@ miscalculate it. Never present a number as the amount the user will be charged,
 never sum or convert figures for them without saying you did, and always point
 them at the web console, which is authoritative for charges.`
 
+// readOnlyTool: no side effects. mcp.NewTool defaults to destructive, so every tool passes exactly one preset.
+func readOnlyTool() mcp.ToolOption { return toolHints(true, false) }
+
+// mutatingTool: creates, or changes settings that can be set back; no data is lost.
+func mutatingTool() mcp.ToolOption { return toolHints(false, false) }
+
+// destructiveTool: can delete, overwrite or interrupt something (action tools if any action can).
+func destructiveTool() mcp.ToolOption { return toolHints(false, true) }
+
+func toolHints(readOnly, destructive bool) mcp.ToolOption {
+	return func(t *mcp.Tool) {
+		mcp.WithReadOnlyHintAnnotation(readOnly)(t)
+		mcp.WithDestructiveHintAnnotation(destructive)(t)
+	}
+}
+
 func newServer(getClient clientFunc) *Server {
 	s := &Server{
 		getClient:      getClient,

@@ -41,6 +41,7 @@ type registryStatusFn func() map[string]any
 func (s *Server) registerRegistryTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("registry_status",
+			readOnlyTool(),
 			mcp.WithDescription("Show whether Verda Container Registry (vccr.io) credentials are configured for the server's profile: endpoint, project id, username and expiry. Never returns the secret. Call this first when a registry tool reports registry_not_configured or registry_credential_expired; credentials are configured with `verda registry configure`."),
 		),
 		s.handleRegistryStatus,
@@ -48,6 +49,7 @@ func (s *Server) registerRegistryTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_registry_repositories",
+			readOnlyTool(),
 			mcp.WithDescription("List repositories in the Verda Container Registry project of the configured credentials (verda registry ls), with artifact and pull counts. Pull references are `<endpoint>/<project>/<name>:<tag>`; list_registry_tags gives them per tag."),
 		),
 		s.handleListRegistryRepositories,
@@ -55,6 +57,7 @@ func (s *Server) registerRegistryTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_registry_tags",
+			readOnlyTool(),
 			mcp.WithDescription("List the tags of one repository in the Verda Container Registry (verda registry tags): digest, size, push time and the full pull reference per tag, newest first, plus untagged artifact digests. Use a pull_ref as `image` in create_container / create_batchjob. metadata_source is \"harbor\"; it is \"registry\" (no push times, metadata capped by limit) when the credential cannot read Harbor image details."),
 			mcp.WithString("repository", mcp.Required(), mcp.Description("Repository name from list_registry_repositories (e.g. my-app) or a full reference (vccr.io/<project>/my-app); a tag suffix is ignored")),
 			mcp.WithNumber("limit", mcp.Description("Cap on per-tag metadata lookups on the registry fallback path (default 50, 0 = unlimited)")),
@@ -64,6 +67,7 @@ func (s *Server) registerRegistryTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("delete_registry_image",
+			destructiveTool(),
 			mcp.WithDescription("Delete from the Verda Container Registry (irreversible). REQUIRES confirm: true. target REPOSITORY deletes the whole repository with every image and tag; REPOSITORY:TAG or REPOSITORY@DIGEST deletes that image — and every other tag pointing at the same digest. Fails with registry_delete_blocked when a tag immutability or retention policy forbids it."),
 			mcp.WithString("target", mcp.Required(), mcp.Description("REPOSITORY, REPOSITORY:TAG or REPOSITORY@DIGEST (short names expand to the credential's project)")),
 			mcp.WithBoolean("confirm", mcp.Required(), mcp.Description(confirmParamHint)),

@@ -33,6 +33,7 @@ const (
 func (s *Server) registerServerlessCatalogTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_serverless_compute",
+			readOnlyTool(),
 			mcp.WithDescription("List serverless compute resources (GPU/CPU types and sizes) for container and batch-job deployments, with availability. Use the name as `compute` and the size as `compute_size` in create_container / create_batchjob."),
 		),
 		s.handleListServerlessCompute,
@@ -40,6 +41,7 @@ func (s *Server) registerServerlessCatalogTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_registry_credentials",
+			readOnlyTool(),
 			mcp.WithDescription("List container registry credentials by name, for `registry_credentials` on create_container / create_batchjob. Credentials are created with `verda container registry-creds create` or in the web console; their secrets are never returned."),
 		),
 		s.handleListRegistryCredentials,
@@ -47,6 +49,7 @@ func (s *Server) registerServerlessCatalogTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_secrets",
+			readOnlyTool(),
 			mcp.WithDescription("List serverless secrets by name: env secrets (for `env_secrets` KEY=SECRET_NAME) and file secrets (for `secret_mounts` SECRET:/path). Values are never returned. Secrets are created with `verda container secret create` / `file-secret create` or in the web console."),
 			mcp.WithString("kind", mcp.Description("Which kind to list: env, file or all (default all)")),
 		),
@@ -55,6 +58,7 @@ func (s *Server) registerServerlessCatalogTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("delete_secret",
+			destructiveTool(),
 			mcp.WithDescription("Delete a serverless env secret (irreversible). REQUIRES confirm: true. Fails if a deployment references it unless force is true."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Secret name")),
 			mcp.WithBoolean("confirm", mcp.Required(), mcp.Description(confirmParamHint)),
@@ -67,6 +71,7 @@ func (s *Server) registerServerlessCatalogTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("delete_file_secret",
+			destructiveTool(),
 			mcp.WithDescription("Delete a serverless file secret (irreversible). REQUIRES confirm: true. Fails if a deployment mounts it unless force is true."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("File secret name")),
 			mcp.WithBoolean("confirm", mcp.Required(), mcp.Description(confirmParamHint)),
@@ -79,6 +84,7 @@ func (s *Server) registerServerlessCatalogTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("delete_registry_credentials",
+			destructiveTool(),
 			mcp.WithDescription("Delete container registry credentials (irreversible). REQUIRES confirm: true. Fails if a deployment uses them unless force is true."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Registry credentials name")),
 			mcp.WithBoolean("confirm", mcp.Required(), mcp.Description(confirmParamHint)),

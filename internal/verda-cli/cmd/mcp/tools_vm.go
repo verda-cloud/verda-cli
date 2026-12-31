@@ -33,6 +33,7 @@ const confirmParamHint = "REQUIRED for any action that creates billed or irrever
 func (s *Server) registerVMTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_vms",
+			readOnlyTool(),
 			mcp.WithDescription("List Verda Cloud VM instances. Optionally filter by status."),
 			mcp.WithString("status", mcp.Description("Filter by status: running, offline, provisioning, etc.")),
 		),
@@ -41,6 +42,7 @@ func (s *Server) registerVMTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("describe_vm",
+			readOnlyTool(),
 			mcp.WithDescription("Get detailed information about a single VM instance"),
 			mcp.WithString("id", mcp.Required(), mcp.Description("Instance ID")),
 		),
@@ -49,6 +51,7 @@ func (s *Server) registerVMTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("create_vm",
+			mutatingTool(),
 			mcp.WithDescription("Create a new Verda Cloud VM instance (starts billing). REQUIRES confirm: true — estimate costs first (estimate_cost), show the user the type/location/price, and only then call with confirm: true; without it the tool fails with CONFIRMATION_REQUIRED. Required: instance_type, image, hostname, confirm. Optional: ssh_key_ids (if omitted, all account keys are attached), os_volume_size_gb (default 50), location (auto-picked if omitted). Use vm_availability to check stock and list_images for image options."),
 			mcp.WithString("instance_type", mcp.Required(), mcp.Description("Instance type, e.g. 1V100.6V or CPU.4V.16G")),
 			mcp.WithString("image", mcp.Required(), mcp.Description("OS image slug, e.g. ubuntu-24.04-cuda-12.8-open-docker")),
@@ -69,6 +72,7 @@ func (s *Server) registerVMTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("vm_availability",
+			readOnlyTool(),
 			mcp.WithDescription("Show available instance types with specs and pricing per location. Returns only instance types that are currently in stock. This is the best tool to answer 'what can I deploy?' — it combines availability, specs, and pricing in one call."),
 			mcp.WithString("location", mcp.Description("Filter by location code, e.g. FIN-01")),
 			mcp.WithString("instance_type", mcp.Description("Filter by specific instance type, e.g. 1A6000.10V")),
@@ -81,6 +85,7 @@ func (s *Server) registerVMTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("vm_action",
+			destructiveTool(),
 			mcp.WithDescription("Perform an action on a VM: start, shutdown, force_shutdown, hibernate (deprecated), or delete. Hibernate is deprecated and will be removed in a future version. It discontinues compute and retains volumes. Retained volumes continue billing. Destructive actions (shutdown, force_shutdown, hibernate, delete) REQUIRE confirm: true — confirm with the user first; without it the tool fails with CONFIRMATION_REQUIRED. Returns status 'accepted' once the API has accepted the action; pass wait: true to poll until the instance reaches its expected status and report status 'completed' (a failed transition, e.g. the instance entering 'error', is a tool error). delete is not polled and always returns 'accepted'."),
 			mcp.WithString("id", mcp.Required(), mcp.Description("Instance ID")),
 			mcp.WithString("action", mcp.Required(), mcp.Description("Action: start, shutdown, force_shutdown, hibernate (deprecated), delete")),

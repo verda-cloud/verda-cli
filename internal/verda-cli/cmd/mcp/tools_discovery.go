@@ -23,6 +23,7 @@ import (
 func (s *Server) registerDiscoveryTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_locations",
+			readOnlyTool(),
 			mcp.WithDescription("List available Verda Cloud datacenter locations"),
 		),
 		s.handleListLocations,
@@ -30,6 +31,7 @@ func (s *Server) registerDiscoveryTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_instance_types",
+			readOnlyTool(),
 			mcp.WithDescription("List available instance types with specs and pricing"),
 			mcp.WithBoolean("gpu_only", mcp.Description("Show only GPU instance types")),
 			mcp.WithBoolean("cpu_only", mcp.Description("Show only CPU instance types")),
@@ -40,6 +42,7 @@ func (s *Server) registerDiscoveryTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("check_availability",
+			readOnlyTool(),
 			mcp.WithDescription("Check instance type availability by location"),
 			mcp.WithString("location", mcp.Description("Location code, e.g. FIN-01")),
 			mcp.WithString("instance_type", mcp.Description("Instance type, e.g. 1V100.6V")),
@@ -50,6 +53,7 @@ func (s *Server) registerDiscoveryTools() {
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_images",
+			readOnlyTool(),
 			mcp.WithDescription("List available OS images. Optionally filter by instance type or category"),
 			mcp.WithString("instance_type", mcp.Description("Filter images compatible with this instance type")),
 			mcp.WithString("category", mcp.Description("Filter by category, e.g. ubuntu, pytorch")),

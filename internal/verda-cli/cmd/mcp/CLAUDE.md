@@ -55,6 +55,7 @@
 - `Server.getClient` closure in `mcp.go` mutates shared `Options` (`opts.Complete()`); the Once also serializes that
 - `NewServer(nil)` is used by tests for registration-only checks — handlers would nil-deref on use; always pass a real client when testing handlers (`tools_test.go` shows the `mockapi` pattern). The registry handlers are the one exception: they never touch the client, so `newRegistryServer` builds on `NewServer(nil)` and swaps only the registry seams
 - `create_vm`'s `wait` default is `true` (local `pollInstance`, 3s interval); `vm_action`'s `wait` default is `false`
+- Pass one of `readOnlyTool()`, `mutatingTool()` or `destructiveTool()` to each `mcp.NewTool` and update `toolClass` in `annotations_test.go`. Use the destructive hint if any supported action can delete resources or overwrite values.
 - `add_ssh_key` is additive (not destructive/billing) — intentionally NOT gated
 - No MCP tools exist for startup-script mutations or for `verda registry push` / `copy` / `configure` (see "Registry" above); if added, they need the same gate treatment
 - No tool creates a secret, file secret or registry credentials (the value would travel through the agent transcript) and none returns a value; `list_secrets` is names only (`TestListSecretsNamesOnly` greps the output for `"value"`)

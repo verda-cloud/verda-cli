@@ -35,6 +35,7 @@ var scaleOptionArgs = []string{
 func (s *Server) registerContainerScaleTool() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("scale_container",
+			mutatingTool(),
 			mcp.WithDescription("Change the scaling options of a container deployment. Only the options you pass are sent; everything else, including triggers you leave out, keeps its current value. REQUIRES confirm: true (raising min_replicas starts billing; mirrors --yes). Returns status \"accepted\" with previous (the options before) and expected (the API's answer); reads lag writes by 5-20 s. With wait: true, polls until reads show the change and returns \"completed\" plus current; a wait failure keeps \"accepted\" and adds wait_error (the change is not rolled back). \"completed\" means the settings show in reads, not that replicas are ready: use list_container_replicas."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Deployment name")),
 			mcp.WithBoolean("confirm", mcp.Required(), mcp.Description(confirmParamHint)),
